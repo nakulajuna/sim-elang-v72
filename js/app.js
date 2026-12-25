@@ -58,40 +58,32 @@ function publicKeyV71(key) {
  if(key.startsWith('sb_publishable_'))return true;
  try{return JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role==='anon';}catch{return false;}
 }
-function callServer(fnName, args, timeoutMs) {
-  args = args || [];
-  const batas = timeoutMs || SERVER_TIMEOUT_MS;
-  return new Promise(resolve => {
-    if (typeof SIMGURU_API_URL!=='string' || !SIMGURU_API_URL || SIMGURU_API_URL.indexOf('GANTI_') !== -1 || !publicKeyV71(SIMGURU_PUBLIC_KEY)) {
-      resolve({ success: false, data: null, message: 'URL Supabase dan publishable key belum diisi di js/config.js.' });
-      return;
-    }
-    const ctrl = typeof AbortController==='function' ? new AbortController() : null;
-    const timeoutResult={success:false,data:null,message:'Waktu permintaan ke server habis ('+Math.round(batas/1000)+' detik). Periksa koneksi internet Anda.'};
-    // Resolusi eksplisit, bukan mengandalkan abort/fetch reject saja.
-    const timer = setTimeout(() => {resolve(timeoutResult);if(ctrl)ctrl.abort();}, batas);
-    Promise.resolve().then(()=>fetch(SIMGURU_API_URL, {
-      method: 'POST',
-      // WAJIB text/plain agar tidak memicu CORS preflight (GAS menolak OPTIONS)
-      headers: { 'Content-Type': 'application/json', apikey:SIMGURU_PUBLIC_KEY, ...(fnName!=='doLogin'&&fnName!=='getPengaturanPublik'&&args[0]?{Authorization:'Bearer '+args[0]}:{}) },
-      body: JSON.stringify({ action: fnName, args: fnName==='doLogin'||fnName==='getPengaturanPublik'?args:[null,...args.slice(1)] }),
-      signal: ctrl ? ctrl.signal : undefined,
-      redirect: 'follow'
-    }))
-      .then(r => r.json())
-      .then(res => {
-        clearTimeout(timer);
-        resolve(res && typeof res === 'object' && 'success' in res ? res : { success: true, data: res, message: 'OK' });
-      })
-      .catch(err => {
-        clearTimeout(timer);
-        console.error('[SIMGURU] Gagal memanggil ' + fnName + ':', err);
-        const timeout = err && err.name === 'AbortError';
-        resolve({ success: false, data: null, message: timeout
-          ? 'Waktu permintaan ke server habis (>' + Math.round(batas / 1000) + ' detik). Periksa koneksi internet Anda.'
-          : 'Tidak dapat terhubung ke server. Periksa koneksi internet dan konfigurasi Supabase.' });
-      });
-  });
+async function sendServerV721(fnName,args,token,batas){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),batas);
+ try{
+  const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik';
+  const r=await fetch(SIMGURU_API_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SIMGURU_PUBLIC_KEY,...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:fnName,args:publicAction?args:[null,...args.slice(1)]}),signal:ctrl.signal,cache:'no-store',redirect:'error'});
+  const data=await r.json().catch(()=>null);
+  const ok=r.ok&&data&&typeof data.success==='boolean'&&data.success;
+  const authRejected=!publicAction&&SimguruSession.rejected(r.status,data);
+  return {authRejected,result:ok?data:{success:false,data:null,message:data?.message||data?.error_description||data?.msg||'Respons server tidak valid ('+r.status+').',code:data?.code||null}};
+ }catch(e){return {authRejected:false,result:{success:false,data:null,code:'REQUEST_UNCERTAIN',message:e?.name==='AbortError'?'Waktu permintaan habis. Status penyimpanan belum diketahui; periksa data sebelum mencoba lagi.':'Tidak dapat terhubung ke server. Periksa koneksi; bila sedang menyimpan, cek status data sebelum mengulang.'}};}
+ finally{clearTimeout(timer);}
+}
+async function callServer(fnName,args=[],timeoutMs){
+ const batas=timeoutMs||SERVER_TIMEOUT_MS;
+ if(typeof SIMGURU_API_URL!=='string'||!SIMGURU_API_URL||SIMGURU_API_URL.includes('GANTI_')||!publicKeyV71(SIMGURU_PUBLIC_KEY))return {success:false,data:null,message:'URL Supabase dan publishable key belum diisi di js/config.js.'};
+ const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik';
+ try{
+  if(publicAction)return (await sendServerV721(fnName,args,null,batas)).result;
+  // Legacy components keep a stable session identifier for cache and navigation guards.
+  // The real JWT is obtained fresh; a stale action from a previous account is rejected.
+  const handle=args[0];
+  if(!handle||handle!==AppState.token)return {success:false,data:null,code:'SESSION_CHANGED',message:'Sesi berubah. Muat ulang data.'};
+  const response=await mainAuthV721.run(token=>sendServerV721(fnName,args,token,batas));
+  if(handle!==AppState.token)return {success:false,data:null,code:'SESSION_CHANGED',message:'Sesi berubah. Muat ulang data.'};
+  return response.result;
+ }catch(e){return {success:false,data:null,code:e?.code||'SESSION_TEMPORARY',message:e?.message||'Sesi tidak dapat diperbarui.'};}
 }
 
 function safeRun(targetElId, fn) {
@@ -122,6 +114,47 @@ const Store = (function () {
   };
 })();
 
+// Session scoped to project + tab. No access/refresh token on AppState or localStorage.
+const sessionKeyV721='session_v721:'+String(SIMGURU_PROJECT_URL);
+const mainAuthV721=SimguruSession.create({url:SIMGURU_PROJECT_URL,key:SIMGURU_PUBLIC_KEY,
+ onChange(s){if(s?.access_token&&s.refresh_token)Store.set('s',sessionKeyV721,JSON.stringify(s));else Store.remove('s',sessionKeyV721);},
+ onExpired(message){if(AppState.token&&document.getElementById('appShell')?.style.display!=='none')showReauthV721(message);}
+});
+function newHandleV721(){return crypto.randomUUID();}
+function setProfileV721(d){
+ Object.assign(AppState,{nama:d.nama,peran:d.peran,peranUtama:d.peranUtama,labelPeran:d.labelPeran,menu:d.menu});
+}
+function showReauthV721(message){
+ const dialog=document.getElementById('reauthDialogV721'), state=mainAuthV721.snapshot();if(!dialog)return;
+ document.getElementById('reauthMessageV721').textContent=message+' Isian yang masih terbuka dipertahankan di tab ini; setelah masuk, tekan Simpan kembali.';
+ const email=document.getElementById('reauthEmailV721');email.value=state?.email||'';email.readOnly=!!email.value;
+ document.getElementById('reauthPasswordV721').value='';
+ if(!dialog.open)dialog.showModal();
+}
+async function reauthV721(e){
+ e.preventDefault();const handle=AppState.token, old=mainAuthV721.snapshot(),btn=document.getElementById('reauthSubmitV721'),message=document.getElementById('reauthMessageV721');
+ if(!old?.subject||!handle)return handleLogout();
+ btn.disabled=true;
+ try{
+  const r=await callServer('doLogin',[document.getElementById('reauthEmailV721').value.trim(),document.getElementById('reauthPasswordV721').value]);
+  if(handle!==AppState.token)return;
+  if(!r.success){message.textContent=r.message;return;}
+  const d=r.data;
+  if(d.user_id!==old.subject||JSON.stringify([...d.peran].sort())!==JSON.stringify([...AppState.peran].sort())){
+   if(d.token)void revokeV721(d.token);
+   message.textContent='Akun atau peran berbeda. Keluar terlebih dahulu; formulir lama tidak dapat dipindahkan ke akun lain.';return;
+  }
+  mainAuthV721.replace(d,old.subject);setProfileV721(d);
+  document.getElementById('reauthPasswordV721').value='';document.getElementById('reauthDialogV721').close();
+  showToast('Sesi dipulihkan','Lanjutkan formulir, lalu tekan Simpan kembali jika sebelumnya gagal.','success');
+ }catch(e){message.textContent=e.message||'Sesi tidak dapat dipulihkan.';}finally{btn.disabled=false;}
+}
+async function revokeV721(token){try{await fetch(SIMGURU_PROJECT_URL.replace(/\/$/,'')+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SIMGURU_PUBLIC_KEY,Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});}catch{}}
+function refreshIfActiveV721(){if(AppState.token&&!document.hidden&&!mainAuthV721.isExpired())mainAuthV721.access().catch(()=>{});}
+setInterval(refreshIfActiveV721,30000);
+document.addEventListener('visibilitychange',refreshIfActiveV721);
+window.addEventListener('online',refreshIfActiveV721);
+
 // Jaring pengaman: apa pun yang terjadi, layar "Memuat" tidak boleh menutupi halaman selamanya
 function forceShowLogin() {
   const ov = document.getElementById('loadingOverlay');
@@ -148,24 +181,20 @@ function initApp() {
   try { terapkanLogo(Store.get('l', 'simguru_logo') || ''); } catch (e) { console.warn('[SIMGURU] logo:', e); }
   try { loadPublicSchoolInfo(); } catch (e) { console.warn('[SIMGURU] info sekolah:', e); }
 
-  setTimeout(() => {
-    setDisplay('loadingOverlay', 'none');
-    try {
-      const savedToken = Store.get('s', 'simguru_token');
-      const savedProfile = Store.get('s', 'simguru_profile');
-      if (savedToken && savedProfile) {
-        Object.assign(AppState, JSON.parse(savedProfile), { token: savedToken });
-        showApp();
-      } else {
-        setDisplay('loginScreen', 'flex');
-      }
-    } catch (e) {
-      console.warn('[SIMGURU] sesi tersimpan tidak valid:', e);
-      Store.clear('s');
-      setDisplay('appShell', 'none');
-      setDisplay('loginScreen', 'flex');
-    }
-  }, 0);
+  setTimeout(async () => {
+    setDisplay('loadingOverlay','none');
+    // Old V7.2 sessions have no refresh token: require one new login after upgrade.
+    Store.remove('s','simguru_token');Store.remove('s','simguru_profile');
+    try{
+     const saved=JSON.parse(Store.get('s',sessionKeyV721)||'null');
+     if(saved&&mainAuthV721.restore(saved)){
+      AppState.token=newHandleV721();
+      const r=await callServer('sessionInfo',[AppState.token]);
+      if(r.success){setProfileV721(r.data);showApp();return;}
+     }
+    }catch{}
+    mainAuthV721.clear();AppState.token=null;setDisplay('appShell','none');setDisplay('loginScreen','flex');
+  },0);
 
   try { setInterval(updateClock, 1000); updateClock(); } catch (e) {}
 }
@@ -261,15 +290,9 @@ async function handleLogin(event) {
     errBox.style.display = 'block';
     return;
   }
-  Object.assign(AppState, {
-    token: res.data.token, nama: res.data.nama, peran: res.data.peran,
-    peranUtama: res.data.peranUtama, labelPeran: res.data.labelPeran, menu: res.data.menu
-  });
-  Store.set('s', 'simguru_token', res.data.token);
-  Store.set('s', 'simguru_profile', JSON.stringify({
-    nama: res.data.nama, peran: res.data.peran, peranUtama: res.data.peranUtama,
-    labelPeran: res.data.labelPeran, menu: res.data.menu
-  }));
+  try{mainAuthV721.replace(res.data);AppState.token=newHandleV721();setProfileV721(res.data);}
+  catch(e){errBox.textContent='Sesi baru tidak valid. Pastikan backend V7.2.1 sudah dideploy.';errBox.style.display='block';return;}
+  document.getElementById('loginPassword').value='';
   if (res.data.wajibGantiPassword) {
     new bootstrap.Modal(document.getElementById('forceChangePwModal')).show();
   }
@@ -288,11 +311,17 @@ async function submitForceChangePassword() {
   } else showToast('Gagal', res.message, 'danger');
 }
 
-function handleLogout() {
-  callServer('doLogout', [AppState.token]);
-  Store.remove('s', 'simguru_token');
-  Store.remove('s', 'simguru_profile');
-  renderLogoutReset();
+function handleLogout(){
+ const old=mainAuthV721.snapshot();mainAuthV721.clear();
+ Store.remove('s','simguru_token');Store.remove('s','simguru_profile');
+ const dg=document.getElementById('reauthDialogV721');if(dg?.open)dg.close();
+ document.getElementById('reauthPasswordV721').value='';
+ document.querySelectorAll('.modal.show').forEach(m=>{try{bootstrap.Modal.getInstance(m)?.hide();}catch{}});
+ const container=document.getElementById('app-container');if(container)container.replaceChildren();
+ UserState.guru=[];UserState.murid=[];UserState.edit=null;CrudCache['Pengguna']=[];
+ Sync721.cancel=true;Sync721.sequence++;Sync721.busy=false;Sync721.rows=[];Sync721.mapping=[];Sync721.selected.clear();document.getElementById('syncModalV721')?.remove();document.querySelectorAll('.modal-backdrop').forEach(el=>el.remove());document.body.classList.remove('modal-open');document.body.style.removeProperty('overflow');document.body.style.removeProperty('padding-right');
+ renderLogoutReset();
+ if(old?.access_token)void revokeV721(old.access_token);
 }
 function renderLogoutReset() {
   // Jangan gunakan atau tampilkan cache daftar siswa setelah sesi berakhir.
@@ -1895,10 +1924,6 @@ function confirmDeleteCrud(sheetName, record) {
 /** Panggil fungsi hapus di server; coba ulang sekali bila kunci sibuk / waktu habis. "Sudah tidak ada" dianggap berhasil. */
 async function serverHapus(fnName, args) {
   let res = await callServer(fnName, args, 45000);
-  if (!res.success && /lock|kunci|waktu permintaan|habis/i.test(res.message || '')) {
-    await new Promise(r => setTimeout(r, 1500));
-    res = await callServer(fnName, args, 45000);
-  }
   if (!res.success && /^(Data|Catatan [a-z]+|Pengguna) tidak ditemukan/i.test(res.message || '')) return { success: true, data: null, message: 'Data sudah terhapus.' };
   return res;
 }
@@ -2142,7 +2167,7 @@ function renderManajemenUser() {
           <button class="btn btn-primary btn-sm" onclick="openTambahUserForm()"><i class="bi bi-plus-lg"></i> Tambah Pengguna</button>
         </div>
       </div>
-      <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Akun menggunakan email resmi dan Supabase Auth. Password tidak ditampilkan; buat dan tautkan akun secara terotorisasi.</div>
+      <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Akun menggunakan email resmi dan Supabase Auth. Password tidak ditampilkan. Sinkron data membuka pratinjau dan undangan email resmi; tidak membuat akun diam-diam.</div>
       <div class="mb-3"><label class="form-label" for="searchAkunUser">Cari akun pengguna</label><input class="form-control" id="searchAkunUser" placeholder="Cari username, nama, peran, atau status..." oninput="filterAkunUser(this.value)"></div>
       <div class="table-wrap"><table class="data-table" id="tableUser">
         <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Tertaut ke data master</th><th>Status</th><th>Password</th><th>Aksi</th></tr></thead>
@@ -2158,9 +2183,9 @@ function renderManajemenUser() {
         <div class="mb-2"><label class="form-label">Nama Lengkap</label><input class="form-control" id="userNama"></div>
         <div class="mb-2"><label class="form-label">Peran</label>
           <select class="form-control" id="userPeran">${USER_PERAN.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-        <div class="mb-2"><label class="form-label">Password unik minimal 12 karakter</label><input class="form-control" id="userPassword" type="password" autocomplete="new-password"></div>
+        <div class="mb-2"><label class="form-label">Ketik KIRIM UNDANGAN untuk konfirmasi email resmi</label><input class="form-control" id="userInviteConfirm" autocomplete="off"></div>
       </div>
-      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" onclick="submitTambahUser()">Simpan</button></div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" id="userInviteBtn" onclick="submitTambahUser()">Kirim undangan</button></div>
     </div></div></div>
     <div class="modal fade" id="userEditModal"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title">Ubah Pengguna</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -2168,16 +2193,16 @@ function renderManajemenUser() {
         <div class="mb-2"><label class="form-label">Username</label><input class="form-control" id="euUsername"></div>
         <div class="mb-2"><label class="form-label">Nama Lengkap</label><input class="form-control" id="euNama"></div>
         <div class="mb-2"><label class="form-label">Peran <span class="text-muted small">(boleh lebih dari satu)</span></label><div id="euPeran"></div></div>
-        <div class="mb-2"><label class="form-label">Tautkan ke Data Guru</label><select class="form-control" id="euGuru"></select></div>
+        <div class="mb-2"><label class="form-label">Tautkan ke Data Master</label><select class="form-control" id="euGuru"></select></div>
         <div class="mb-2"><label class="form-label">Status</label><select class="form-control" id="euStatus"><option value="Aktif">Aktif</option><option value="Nonaktif">Nonaktif</option></select></div>
-        <div class="mb-2"><label class="form-label">Password baru <span class="text-muted small">(kosongkan = tidak diubah, min. 6 karakter)</span></label><input class="form-control" id="euPassword" autocomplete="off"></div>
+        <div class="mb-2"><label class="form-label">Password</label><input class="form-control" id="euPassword" disabled placeholder="Gunakan Kirim reset di tabel"></div>
         <div class="small text-muted">Perubahan peran berlaku saat pengguna login ulang.</div>
       </div>
       <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" id="euSimpanBtn" onclick="submitEditUser()">Simpan</button></div>
     </div></div></div>
   `;
   const nav=navToken,token=AppState.token;
-  loadUserTable().then(()=>{if(nav===navToken&&token===AppState.token)sinkronAkunGuruUI(true);});
+  loadUserTable(); // Never create Auth accounts silently on page load.
 }
 
 async function loadUserTable() {
@@ -2211,6 +2236,7 @@ function drawUserTable() {
   if (!tbody) return;
   const list = CrudCache['Pengguna'] || [];
   const namaGuru = {};
+  UserState.murid.forEach(x=>{namaGuru[String(x.id_murid)]=x.nama;});
   UserState.guru.forEach(x => { namaGuru[String(x.id_guru)] = x.nama; });
   const q=pageValueV5831('searchAkunUser');
   const matches=list.map((u,i)=>({u,i})).filter(({u})=>!q||[u.username,u.nama,u.peran,u.status_aktif,namaGuru[String(u.id_referensi)]].join(' ').toLowerCase().includes(q));
@@ -2222,35 +2248,113 @@ function drawUserTable() {
     <td class="text-nowrap">Dikelola Supabase Auth</td>
     <td class="text-nowrap">
       <button class="btn btn-ghost btn-sm" data-action="edituser" data-idx="${i}" title="Ubah pengguna"><i class="bi bi-pencil"></i> Ubah</button>
-      <button class="btn btn-ghost btn-sm" data-action="resetpw" data-idx="${i}"><i class="bi bi-key"></i> Reset</button>
+      <button class="btn btn-ghost btn-sm" data-action="resetpw" data-idx="${i}"><i class="bi bi-key"></i> Kirim reset</button>
       <button class="btn btn-ghost btn-sm text-danger" data-action="hapususer" data-idx="${i}"><i class="bi bi-trash"></i> Hapus</button>
     </td></tr>`).join('') : `<tr><td colspan="7">${emptyState(q?'Tidak ada hasil pencarian.':'Belum ada pengguna.')}</td></tr>`;
   pageMountV5831('pagerUser',page);
 }
 function filterAkunUser(q) { drawUserTable(); }
 
-async function sinkronAkunMuridUI() {
-  const btn = document.getElementById('btnSinkronMurid');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Sinkron...'; }
-  const res = await callServer('sinkronAkunMurid', [AppState.token], 60000);
-  if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-people"></i> Sinkron Data Siswa'; }
-  if (!res.success) return showToast('Gagal', res.message, 'danger');
-  showToast('Sinkron Data Siswa', res.message, 'success');
-  await loadUserTable();
+const Sync721={kind:null,mapping:[],rows:[],selected:new Set(),page:1,busy:false,cancel:false,sequence:0,handle:null,review:null};
+const syncLabels721={ready:'Siap diundang',linked:'Sudah tertaut',inactive:'Nonaktif',invalid_master:'Master bermasalah',missing:'Belum ada email resmi',invalid_email:'Email tidak valid',duplicate_email:'Email ganda',conflict:'Auth/email sudah ada',review:'Perlu rekonsiliasi',invited:'Undangan diproses',not_sent:'Belum dikirim'};
+function syncAlive721(seq=Sync721.sequence){return AppState.token&&AppState.token===Sync721.handle&&seq===Sync721.sequence&&!!document.getElementById('syncModalV721');}
+function syncLock721(value){Sync721.busy=value;['syncChooseV721','syncPreviewV721','syncSelectV721','syncRunV721','syncAttachV721','syncReleaseV721','syncTemplateV721'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=value;});const stop=document.getElementById('syncStopV721');if(stop)stop.disabled=!value;}
+function syncMessage721(t){const el=document.getElementById('syncMessageV721');if(el)el.textContent=t;}
+function sinkronAkunMuridUI(){openSync721('Murid');}
+function sinkronAkunGuruUI(senyap){if(!senyap)openSync721('Guru');}
+function openSync721(kind){
+ if(Sync721.busy)return showToast('Sinkronisasi','Tunggu batch saat ini selesai.','warning');
+ let el=document.getElementById('syncModalV721');if(el)el.remove();
+ Sync721.kind=kind;Sync721.mapping=[];Sync721.rows=[];Sync721.selected.clear();Sync721.page=1;Sync721.cancel=false;Sync721.handle=AppState.token;Sync721.sequence++;Sync721.review=null;
+ document.body.insertAdjacentHTML('beforeend',`<div class="modal fade" id="syncModalV721" data-bs-backdrop="static"><div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title">Sinkron akun ${kind==='Guru'?'guru':'siswa'}</h5><button class="btn-close" id="syncCloseV721" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><p class="small text-muted">Undangan dikirim ke email resmi pengguna. Pilih hanya akun yang telah diverifikasi kepemilikannya. Siswa memerlukan pemetaan ID dan email sendiri; email orang tua untuk laporan tidak dipakai otomatis. Peran awal: ${kind==='Guru'?'Guru (GR)':'Murid (MRD)'}.</p>
+   <div class="d-flex flex-wrap gap-2 mb-3"><button class="btn btn-ghost btn-sm" id="syncTemplateV721" onclick="syncTemplate721()">Unduh template Excel</button><button class="btn btn-ghost btn-sm" id="syncChooseV721" onclick="document.getElementById('syncFileV721').click()">Impor Excel / CSV</button><input id="syncFileV721" type="file" accept=".xlsx,.xls,.csv" hidden onchange="syncRead721(this)"><button class="btn btn-ghost btn-sm" id="syncPreviewV721" onclick="syncPreview721()">Muat pratinjau</button></div>
+   <div class="sync-summary-v721" id="syncSummaryV721" aria-live="polite"></div>
+   <div class="d-flex align-items-center flex-wrap gap-2 my-3"><input id="syncSearchV721" class="form-control flex-grow-1" style="max-width:360px" placeholder="Cari nama, ID, email, status" oninput="Sync721.page=1;drawSync721()"><button class="btn btn-ghost btn-sm" id="syncSelectV721" onclick="syncSelectReady721()">Pilih semua siap / kosongkan</button></div>
+   <div class="table-wrap"><table class="data-table"><thead><tr><th>Pilih</th><th>Nama / ID</th><th>Email akun</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="syncRowsV721"></tbody></table></div>
+   <div class="d-flex justify-content-between align-items-center my-2"><small id="syncPagerLabelV721"></small><div><button class="btn btn-ghost btn-sm" onclick="Sync721.page--;drawSync721()">Sebelumnya</button><button class="btn btn-ghost btn-sm" onclick="Sync721.page++;drawSync721()">Berikutnya</button></div></div>
+   <div id="syncReviewV721" class="card-panel mt-3" hidden><h6>Rekonsiliasi akun Auth</h6><p class="small text-muted" id="syncReviewLabelV721"></p><label class="form-label">UID akun Auth yang telah dikonfirmasi</label><input id="syncUIDV721" class="form-control mb-2" placeholder="UUID dari Authentication → Users"><label class="form-label">Kode konfirmasi (TAUTKAN AKUN atau PERIKSA AUTH)</label><input id="syncReviewConfirmV721" class="form-control mb-2" autocomplete="off"><div class="d-flex flex-wrap gap-2"><button class="btn btn-primary btn-sm" id="syncAttachV721" onclick="syncReconcile721(true)">Tautkan akun terverifikasi</button><button class="btn btn-ghost btn-sm" id="syncReleaseV721" onclick="syncReconcile721(false)">Lepas reservasi bila Auth kosong</button></div><small>Periksa UID, email, dan identitas pemilik terlebih dahulu di dashboard Supabase. Tidak ada pemindahan akun yang sudah tertaut.</small></div>
+   <div class="mt-3"><label class="form-label">Konfirmasi pengiriman: ketik KIRIM UNDANGAN</label><input class="form-control" id="syncConfirmV721" placeholder="KIRIM UNDANGAN" autocomplete="off"></div>
+   <progress id="syncProgressV721" class="sync-progress-v721 mt-2" value="0" max="1"></progress><p id="syncMessageV721" class="small mt-2" role="status"></p>
+  </div><div class="modal-footer"><button class="btn btn-ghost" id="syncStopV721" onclick="Sync721.cancel=true;syncMessage721('Menunggu batch saat ini selesai…')" disabled>Jeda setelah batch</button><button class="btn btn-primary" id="syncRunV721" onclick="syncRun721()">Kirim undangan terpilih</button></div></div></div></div>`);
+ el=document.getElementById('syncModalV721');
+ el.addEventListener('hide.bs.modal',e=>{if(Sync721.busy){Sync721.cancel=true;e.preventDefault();syncMessage721('Jeda terlebih dahulu; tunggu batch selesai.');}});
+ el.addEventListener('hidden.bs.modal',()=>{if(!Sync721.busy){Sync721.sequence++;Sync721.rows=[];Sync721.mapping=[];Sync721.selected.clear();el.remove();}});
+ bootstrap.Modal.getOrCreateInstance(el).show();syncPreview721();
 }
-async function sinkronAkunGuruUI(senyap) {
-  const myToken = navToken;
-  const btn = document.getElementById('btnSinkronGuru');
-  if (btn) btn.disabled = true;
-  const res = await callServer('sinkronAkunGuru', [AppState.token], 60000);
-  if (btn) btn.disabled = false;
-  if (!res.success) { if (!senyap) showToast('Gagal', res.message, 'danger'); return; }
-  const h = res.data || {};
-  const berubah = (h.dibuat || 0) + (h.ditautkan || 0) + (h.diperbarui || 0);
-  if (!senyap || berubah) showToast('Sinkron Akun Guru', res.message, 'success');
-  if (berubah && myToken === navToken) loadUserTable();
+async function syncPreview721(){
+ if(Sync721.busy||!syncAlive721())return;
+ const seq=Sync721.sequence;syncLock721(true);syncMessage721('Memeriksa master, profil dan akun Auth…');
+ try{
+  const r=await callServer('previewAkunMassal',[Sync721.handle,{kind:Sync721.kind,mapping:Sync721.mapping}],30000);
+  if(!syncAlive721(seq))return;
+  if(!r.success){syncMessage721(r.message);return;}
+  Sync721.rows=Array.isArray(r.data)?r.data:[];Sync721.selected.clear();Sync721.page=1;drawSync721();
+  syncMessage721('Pratinjau selesai. Periksa alamat dan identitas sebelum memilih akun.');
+ }finally{if(syncAlive721(seq)){syncLock721(false);drawSync721();}}
 }
-
+function drawSync721(){
+ const tbody=document.getElementById('syncRowsV721');if(!tbody)return;
+ const q=(document.getElementById('syncSearchV721')?.value||'').toLowerCase();
+ const matches=Sync721.rows.map((r,i)=>({r,i})).filter(({r})=>[r.nama,r.id,r.email,syncLabels721[r.status]].join(' ').toLowerCase().includes(q));
+ const max=Math.max(1,Math.ceil(matches.length/50));Sync721.page=Math.max(1,Math.min(max,Sync721.page));
+ tbody.innerHTML=matches.slice((Sync721.page-1)*50,Sync721.page*50).map(({r,i})=>`<tr><td><input type="checkbox" aria-label="Pilih akun" ${r.status==='ready'&&!Sync721.busy?'':'disabled'} ${Sync721.selected.has(r.id)?'checked':''} onchange="syncToggle721(${i},this.checked)"></td><td>${esc(r.nama||'—')}<br><small class="text-muted">${esc(r.id)}</small></td><td>${esc(r.email||'—')}</td><td><span class="sync-state-v721 ${r.status==='ready'?'sync-ready':r.status==='linked'||r.status==='invited'?'sync-linked':'sync-review'}">${esc(syncLabels721[r.status]||'Perlu periksa')}</span></td><td>${['review','conflict'].includes(r.status)?`<button class="btn btn-ghost btn-sm" onclick="syncReview721(${i})" ${Sync721.busy?'disabled':''}>Periksa</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5">Tidak ada data pada filter.</td></tr>';
+ document.getElementById('syncPagerLabelV721').textContent=`Halaman ${Sync721.page}/${max} · ${matches.length} baris`;
+ const nr=Sync721.rows.filter(r=>r.status==='ready').length,nl=Sync721.rows.filter(r=>['linked','invited'].includes(r.status)).length;
+ document.getElementById('syncSummaryV721').textContent=`${Sync721.rows.length} master · ${nr} siap · ${nl} tertaut/diundang · ${Sync721.rows.length-nr-nl} perlu diperiksa · ${Sync721.selected.size} dipilih`;
+}
+function syncToggle721(i,checked){const r=Sync721.rows[i];if(!r||r.status!=='ready'||Sync721.busy)return;checked?Sync721.selected.add(r.id):Sync721.selected.delete(r.id);drawSync721();}
+function syncSelectReady721(){if(Sync721.busy)return;const ready=Sync721.rows.filter(r=>r.status==='ready');if(ready.every(r=>Sync721.selected.has(r.id)))Sync721.selected.clear();else ready.forEach(r=>Sync721.selected.add(r.id));drawSync721();}
+async function syncTemplate721(){
+ const seq=Sync721.sequence;if(!await excelReady()||!syncAlive721(seq))return;
+ const key=Sync721.kind==='Guru'?'id_guru':'id_murid';
+ const rows=[[key,'nama','email'],...Sync721.rows.filter(r=>!['linked','inactive'].includes(r.status)).map(r=>[String(r.id),String(r.nama||''),String(r.email||'')])];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Akun');XLSX.writeFile(wb,'Template-Akun-'+Sync721.kind+'.xlsx');
+}
+async function syncRead721(input){
+ const file=input.files?.[0];input.value='';const seq=Sync721.sequence;if(!file||Sync721.busy||!syncAlive721(seq))return;
+ if(file.size>2*1024*1024){syncMessage721('File maksimal 2 MB. Gunakan template akun.');return;}
+ if(!await excelReady()||!syncAlive721(seq))return;
+ try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});if(!syncAlive721(seq))return;const ws=wb.Sheets[wb.SheetNames[0]],raw=XLSX.utils.sheet_to_json(ws,{defval:'',raw:false});if(raw.length>3000)throw Error('Maksimal 3.000 baris.');
+  const idkey=Sync721.kind==='Guru'?'id_guru':'id_murid';const map=raw.map(r=>({id:String(r[idkey]||r.id||'').trim(),email:String(r.email||'').trim().toLowerCase()}));
+  if(map.some(r=>!r.id)||new Set(map.map(r=>r.id)).size!==map.length)throw Error('Kolom '+idkey+' (atau id) wajib terisi dan unik; gunakan kolom email.');
+  Sync721.mapping=map;await syncPreview721();
+ }catch(e){syncMessage721('File ditolak: '+e.message);}
+}
+function syncReview721(i){const r=Sync721.rows[i];if(!r||Sync721.busy)return;Sync721.review=r;document.getElementById('syncReviewV721').hidden=false;document.getElementById('syncReviewLabelV721').textContent=r.nama+' · '+r.id+' · '+r.email;document.getElementById('syncUIDV721').value='';document.getElementById('syncReviewConfirmV721').value='';document.getElementById('syncReviewV721').scrollIntoView({block:'nearest'});}
+async function syncReconcile721(attach){
+ const r=Sync721.review,seq=Sync721.sequence;if(!r||Sync721.busy||!syncAlive721(seq))return;
+ const confirm=document.getElementById('syncReviewConfirmV721').value;
+ if(confirm!==(attach?'TAUTKAN AKUN':'PERIKSA AUTH'))return syncMessage721('Kode konfirmasi tidak cocok.');
+ const uid=document.getElementById('syncUIDV721').value.trim();if(attach&&!/^[0-9a-f-]{36}$/i.test(uid))return syncMessage721('Masukkan UID Auth yang benar.');
+ syncLock721(true);const res=await callServer(attach?'tautkanAkunAuth':'lepaskanReservasiAkun',[Sync721.handle,{kind:Sync721.kind,id:r.id,email:r.email,uid,confirm}],30000);
+ if(!syncAlive721(seq))return;
+ syncLock721(false);syncMessage721(res.message);document.getElementById('syncReviewV721').hidden=res.success;
+ if(res.success){await syncPreview721();if(AppState.currentPage==='manajemenUser')loadUserTable();}
+}
+async function syncRun721(){
+ const seq=Sync721.sequence;if(Sync721.busy||!syncAlive721(seq))return;
+ const queue=Sync721.rows.filter(r=>r.status==='ready'&&Sync721.selected.has(r.id));if(!queue.length)return syncMessage721('Pilih akun yang siap diundang.');
+ if(document.getElementById('syncConfirmV721').value!=='KIRIM UNDANGAN')return syncMessage721('Ketik KIRIM UNDANGAN untuk menyetujui pengiriman email.');
+ Sync721.cancel=false;syncLock721(true);drawSync721();const progress=document.getElementById('syncProgressV721');progress.max=queue.length;progress.value=0;let total=0,stopReason='';
+ try{
+  for(let i=0;i<queue.length;i+=5){
+   if(Sync721.cancel||!syncAlive721(seq)){stopReason='Dijeda.';break;}
+   const rows=queue.slice(i,i+5).map(r=>({id:r.id,email:r.email}));
+   syncMessage721('Memproses '+(i+1)+'–'+Math.min(i+5,queue.length)+' dari '+queue.length+' akun…');
+   const res=await callServer(Sync721.kind==='Guru'?'sinkronAkunGuru':'sinkronAkunMurid',[Sync721.handle,{rows,confirm:'KIRIM UNDANGAN'}],60000);
+   if(!syncAlive721(seq))return;
+   if(!res.success){stopReason=res.message+' Muat pratinjau ulang sebelum melanjutkan.';break;}
+   for(const outcome of res.data.results||[]){const row=Sync721.rows.find(r=>r.id===outcome.id);if(row&&outcome.status!=='not_sent'){row.status=outcome.status;Sync721.selected.delete(row.id);total++;}}
+   progress.value=total;drawSync721();
+   if(res.data.stopped){stopReason='Batch dijeda karena undangan gagal atau hasil tidak pasti. Rekonsiliasi diperlukan.';break;}
+   if(i+5<queue.length)await new Promise(r=>setTimeout(r,1200));
+  }
+ }finally{
+  if(syncAlive721(seq)){syncLock721(false);drawSync721();document.getElementById('syncConfirmV721').value='';syncMessage721(`${total}/${queue.length} diperiksa. ${stopReason||'Selesai. Status undangan bukan bukti email telah diterima.'}`);if(AppState.currentPage==='manajemenUser')loadUserTable();}
+ }
+}
 document.addEventListener('click', event => {
   const btn = event.target.closest('[data-action]');
   if (!btn) return;
@@ -2272,7 +2376,7 @@ document.addEventListener('click', event => {
 });
 
 function openTambahUserForm() {
-  ['userUsername', 'userNama', 'userPassword'].forEach(id => { document.getElementById(id).value = ''; });
+  ['userUsername', 'userNama', 'userInviteConfirm'].forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('userPeran').value = 'GR';
   document.getElementById('userGuru').innerHTML = userGuruOptions('', '— Tidak ditautkan (akun non-guru) —');
   document.getElementById('userMurid').innerHTML = '<option value="">— Pilih siswa —</option>' + UserState.murid.map(m => `<option value="${esc(m.id_murid)}">${esc(m.nama)} · ${esc(m.id_kelas||'')} · NIS ${esc(m.NIS||'')}</option>`).join('');
@@ -2282,7 +2386,8 @@ function userPilihGuru(sel) {
   const g = UserState.guru.find(x => String(x.id_guru) === String(sel.value));
   if (!g) return;
   document.getElementById('userNama').value = g.nama;
-  document.getElementById('userUsername').value = '';
+  document.getElementById('userUsername').value = g.email||'';
+  document.getElementById('userMurid').value='';
 }
 function userPilihMurid(sel) {
   const m = UserState.murid.find(x => String(x.id_murid) === String(sel.value));
@@ -2297,11 +2402,14 @@ async function submitTambahUser() {
     username: document.getElementById('userUsername').value.trim(),
     nama: document.getElementById('userNama').value.trim(),
     peran: document.getElementById('userPeran').value,
-    password: document.getElementById('userPassword').value.trim(),
+    confirm: document.getElementById('userInviteConfirm').value,
     id_referensi: document.getElementById('userPeran').value === 'MRD' ? document.getElementById('userMurid').value : document.getElementById('userGuru').value
   };
   if (!obj.username || !obj.nama) return showToast('Peringatan', 'Lengkapi username dan nama.', 'warning');
-  const res = await callServer('tambahPengguna', [AppState.token, obj]);
+  if(obj.confirm!=='KIRIM UNDANGAN')return showToast('Peringatan','Ketik KIRIM UNDANGAN.','warning');
+  if(['GR','MRD','WK','BK'].includes(obj.peran)&&!obj.id_referensi)return showToast('Peringatan','Tautkan ID master yang sesuai.','warning');
+  const btn=document.getElementById('userInviteBtn');if(btn.disabled)return;btn.disabled=true;
+  const res = await callServer('tambahPengguna', [AppState.token, obj],30000);btn.disabled=false;
   if (res.success) {
     showToast('Berhasil', res.message, 'success');
     bootstrap.Modal.getOrCreateInstance(document.getElementById('userFormModal')).hide();
@@ -2316,7 +2424,7 @@ function openEditUser(u) {
   document.getElementById('euNama').value = u.nama || '';
   document.getElementById('euPeran').innerHTML = USER_PERAN.map(([k, l]) =>
     `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="euP_${k}" ${peran.indexOf(k) !== -1 ? 'checked' : ''}><label class="form-check-label" for="euP_${k}">${esc(l)}</label></div>`).join('');
-  document.getElementById('euGuru').innerHTML = userGuruOptions(u.id_referensi || '', '— Tidak ditautkan —');
+  document.getElementById('euGuru').innerHTML = peran.includes('MRD')?'<option value="">— Pilih siswa —</option>'+UserState.murid.map(m=>`<option value="${esc(m.id_murid)}" ${String(m.id_murid)===String(u.id_referensi)?'selected':''}>${esc(m.nama)}</option>`).join(''):userGuruOptions(u.id_referensi || '', '— Tidak ditautkan —');
   document.getElementById('euStatus').value = u.status_aktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
   document.getElementById('euPassword').value = '';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('userEditModal')).show();
@@ -2345,14 +2453,15 @@ async function submitEditUser() {
   } else showToast('Gagal', res.message, 'danger');
 }
 async function handleResetPassword(idUser) {
+  if(!confirm('Kirim tautan reset password ke email resmi akun ini?'))return;
   const res = await callServer('resetPasswordPengguna', [AppState.token, idUser]);
-  if (res.success) { showToast('Password Direset', res.message, 'success'); loadUserTable(); }
+  if (res.success) { showToast('Tautan reset', res.message, 'success'); loadUserTable(); }
   else showToast('Gagal', res.message, 'danger');
 }
 function handleHapusPengguna(record) {
   const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteModal'));
   document.querySelector('#deleteModal .modal-body p').textContent = `Hapus pengguna "${record.username}" (${record.nama})? Tindakan ini tidak dapat dibatalkan.` +
-    (record.id_referensi ? ' Catatan: akun guru yang masih aktif di Data Guru akan dibuat ulang otomatis; gunakan Ubah → Status Nonaktif untuk menutup akses.' : '');
+    (record.id_referensi ? ' Akun dinonaktifkan; data master dan transaksi tetap ada. Sinkronisasi tidak akan membuat akun kedua.' : '');
   document.getElementById('confirmDeleteBtn').onclick = async () => {
     modal.hide();
     const list = CrudCache['Pengguna'] || [];

@@ -16,16 +16,16 @@ async function request(path,body,token=null,method="POST"){
  const headers={apikey:cfg.key,"Content-Type":"application/json"};if(token)headers.Authorization="Bearer "+token;
  const r=await fetch(cfg.url.replace(/\/$/,"")+path,{method,headers,cache:"no-store",...(path.includes("system-health")||path.includes("v72_health_history")?{signal:AbortSignal.timeout(40000)}:{}),...(method==="GET"?{}:{body:JSON.stringify(body)})});
  const raw=await r.text();let data;try{data=JSON.parse(raw);}catch{data=raw;}
- if(!r.ok)throw Error(data?.error_description||data?.message||data?.msg||data?.error||"Permintaan gagal ("+r.status+")");
+ if(!r.ok)throw Object.assign(Error(data?.error_description||data?.message||data?.msg||data?.error||"Permintaan gagal ("+r.status+")"),{status:r.status,data});
  return data;
 }
-async function getToken(){
- if(!session)throw Error("Silakan masuk kembali");
- if(Date.now()>=session.expiration-60_000){const r=await request("/auth/v1/token?grant_type=refresh_token",{refresh_token:session.refresh_token});session={...r,expiration:Date.now()+r.expires_in*1000};}
- return session.access_token;
+const adminAuthV721=SimguruSession.create({url:cfg?.url||"",key:cfg?.key||"",onChange:s=>{session=s;},onExpired:()=>{clearSession();put("login-status","Sesi berakhir. Masuk kembali. Operasi yang belum pasti tidak diulang otomatis.");}});
+async function authorizedRequest(path,body){
+ const result=await adminAuthV721.run(async token=>{try{return {value:await request(path,body,token),authRejected:false};}catch(e){if(SimguruSession.rejected(e.status,e.data))return {authRejected:true};throw e;}});
+ return result.value;
 }
-const rpc=async(name,args={})=>request("/rest/v1/rpc/"+name,args,await getToken());
-const edge=async(action,args={})=>request("/functions/v1/admin-archive",{action,...args},await getToken());
+const rpc=async(name,args={})=>authorizedRequest("/rest/v1/rpc/"+name,args);
+const edge=async(action,args={})=>authorizedRequest("/functions/v1/admin-archive",{action,...args});
 function switchView(id){for(const el of document.querySelectorAll(".view"))el.hidden=el.id!==id;for(const el of document.querySelectorAll("[data-view]"))el.classList.toggle("active",el.dataset.view===id);put("page-title",({dashboard:"Dashboard administrator",years:"Tahun pelajaran",archives:"Arsip & reset",audit:"Riwayat aktivitas",health:"Kesehatan sistem"})[id]);if(id==="health"&&session)loadHealth();}
 document.querySelectorAll("[data-view],[data-go]").forEach(e=>e.addEventListener("click",()=>switchView(e.dataset.view||e.dataset.go)));
 function status(state){return node("span",states[state]||state,"chip "+(state==="active"||state==="archived"?"good":state==="archiving"||state==="closed"?"warn":""));}
@@ -65,9 +65,9 @@ $("confirm-form").onsubmit=e=>{e.preventDefault();if($("confirm-input").value!==
 $("refresh").onclick=async()=>{await once(()=>Promise.resolve(),"Data diperbarui.");if(session)loadHealth();};
 $("next-year").onclick=()=>once(()=>rpc("v7_prepare_year",{p_year:snapshot.calendar_year+1}),"Tahun berikutnya telah disiapkan.");
 $("probe").onclick=()=>once(async()=>{try{const r=await edge("probe");put("drive-status","Terhubung");$("drive-status").className="chip good";put("drive-note",r.message);}catch(e){put("drive-status","Belum siap");$("drive-status").className="chip dangerous";put("drive-note",e.message);throw e;}},"Pemeriksaan selesai.");
-function clearSession(){session=null;verifiedYear=null;snapshot=null;stopped=true;$("drive-status").textContent="Belum diperiksa";$("drive-status").className="chip";put("drive-note","");put("archive-progress","");sequence++;clearHealth();$("shell").hidden=true;$("login").hidden=false;$("password").value="";$("year-table").replaceChildren();$("archive-list").replaceChildren();$("audit-table").replaceChildren();}
+function clearSession(){adminAuthV721.clear();confirmAction=null;for(const id of ["confirm-dialog","archive-reader"]){if($(id)?.open)$(id).close();}session=null;verifiedYear=null;snapshot=null;stopped=true;$("drive-status").textContent="Belum diperiksa";$("drive-status").className="chip";put("drive-note","");put("archive-progress","");sequence++;clearHealth();$("shell").hidden=true;$("login").hidden=false;$("password").value="";$("year-table").replaceChildren();$("archive-list").replaceChildren();$("audit-table").replaceChildren();}
 document.querySelector(".logout").onclick=async()=>{if(busy){stopped=true;notice("Jeda operasi terlebih dahulu sebelum keluar.");return;}const t=session?.access_token;clearSession();if(t)try{await request("/auth/v1/logout?scope=local",{},t);}catch{};put("login-status","Anda telah keluar.");};
-$("login-form").onsubmit=async e=>{e.preventDefault();const b=$("login-button");if(!validConfig()){put("login-status","Isi URL dan publishable key proyek baru di config.js terlebih dahulu.");return;}b.disabled=true;put("login-status","Memeriksa akses…");try{const r=await request("/auth/v1/token?grant_type=password",{email:$("email").value.trim(),password:$("password").value});session={...r,expiration:Date.now()+r.expires_in*1000};await load();$("login").hidden=true;$("shell").hidden=false;$("password").value="";switchView("dashboard");notice("");loadHealth();}catch(e){clearSession();put("login-status",e.message);}finally{b.disabled=false;}};
+$("login-form").onsubmit=async e=>{e.preventDefault();const b=$("login-button");if(!validConfig()){put("login-status","Isi URL dan publishable key proyek baru di config.js terlebih dahulu.");return;}b.disabled=true;put("login-status","Memeriksa akses…");try{const r=await request("/auth/v1/token?grant_type=password",{email:$("email").value.trim(),password:$("password").value});adminAuthV721.replace(r);await load();$("login").hidden=true;$("shell").hidden=false;$("password").value="";switchView("dashboard");notice("");loadHealth();}catch(e){clearSession();put("login-status",e.message);}finally{b.disabled=false;}};
 if(!validConfig())put("login-status","Konfigurasi Supabase belum diisi.");
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
 
@@ -115,5 +115,7 @@ function renderHealthHistory(d){
 async function loadHealth(){if(!session||healthLoading||healthRunning)return;const seq=++healthSequence;healthLoading=true;try{const d=await rpc("v72_health_history");if(session&&seq===healthSequence){renderHealthHistory(d);if(!latestHealth||latestHealth.stored!==false)healthMessage("");}}
  catch{if(session&&seq===healthSequence){healthMessage("Riwayat tidak dapat dimuat. Periksa koneksi dan migrasi V7.2.");put("health-summary-status","Tidak tersedia");$("health-summary-status").className="chip warn";}}finally{if(seq===healthSequence)healthLoading=false;}}
 $("health-refresh").onclick=()=>loadHealth();
-$("health-check").onclick=async()=>{if(!session||healthRunning||busy)return;healthRunning=true;healthLoading=false;const seq=++healthSequence;$("health-check").disabled=true;healthMessage("Memeriksa layanan. Mohon tunggu…");try{const r=await request("/functions/v1/system-health",{},await getToken());if(session&&seq===healthSequence){renderHealthReport(r);healthMessage(r.stored?"Pemeriksaan selesai.":"Pemeriksaan selesai, tetapi hasil gagal disimpan. Lihat status di bawah.");}}catch{if(session&&seq===healthSequence)healthMessage("Pemeriksaan tidak berhasil. Coba lagi setelah 60 detik; periksa koneksi, fungsi dan migrasi V7.2.");}finally{if(seq===healthSequence){healthRunning=false;$("health-check").disabled=busy;await loadHealth();}}};
+$("health-check").onclick=async()=>{if(!session||healthRunning||busy)return;healthRunning=true;healthLoading=false;const seq=++healthSequence;$("health-check").disabled=true;healthMessage("Memeriksa layanan. Mohon tunggu…");try{const r=await authorizedRequest("/functions/v1/system-health",{});if(session&&seq===healthSequence){renderHealthReport(r);healthMessage(r.stored?"Pemeriksaan selesai.":"Pemeriksaan selesai, tetapi hasil gagal disimpan. Lihat status di bawah.");}}catch{if(session&&seq===healthSequence)healthMessage("Pemeriksaan tidak berhasil. Coba lagi setelah 60 detik; periksa koneksi, fungsi dan migrasi V7.2.");}finally{if(seq===healthSequence){healthRunning=false;$("health-check").disabled=busy;await loadHealth();}}};
 setInterval(()=>{if(session&&!$("health").hidden)loadHealth();},60000);
+
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&session)adminAuthV721.access().catch(()=>{});});

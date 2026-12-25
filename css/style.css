@@ -393,3 +393,9 @@ table.piket-checklist tr.row-tidak-piket td { background: var(--status-alpa-bg);
 .piket-checklist .chk-status:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 table.piket-checklist tr.row-izin-piket td { background: var(--status-izin-bg); }
+
+/* V7.2.1: top-layer reauthentication blocks access while preserving the current form. */
+.reauth-v721{width:min(460px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:1px solid rgba(255,255,255,.65);padding:25px;border-radius:18px;background:#eff6fa;color:#172b42;box-shadow:0 25px 95px #142e50a0}
+.reauth-v721::backdrop{background:#142b45b8;backdrop-filter:blur(9px)}.reauth-v721 h4{margin-bottom:12px}.reauth-v721 p{font-size:.93rem;color:#42566a}
+.sync-summary-v721{background:#e1eef4;border:1px solid #bad3df;padding:11px 14px;border-radius:10px;color:#27455b;font-weight:600;font-size:.87rem}
+.sync-state-v721{display:inline-block;padding:4px 8px;border-radius:14px;font-size:.75rem;background:#f4eddf;color:#835b16}.sync-ready{background:#d4efe6;color:#146748}.sync-linked{background:#e1edf7;color:#315f89}.sync-progress-v721{width:100%;height:9px;accent-color:#2563eb}
