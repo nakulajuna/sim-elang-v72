@@ -124,12 +124,12 @@ const mainAuthV721=SimguruSession.create({url:SIMGURU_PROJECT_URL,key:SIMGURU_PU
 });
 function newHandleV721(){return crypto.randomUUID();}
 function setProfileV721(d){
- Object.assign(AppState,{nama:d.nama,peran:d.peran,peranUtama:d.peranUtama,labelPeran:d.labelPeran,menu:d.menu});
+ Object.assign(AppState,{nama:d.nama,peran:d.peran,peranUtama:d.peranUtama,labelPeran:d.labelPeran,menu:d.menu,wajibGantiPassword:!!d.wajibGantiPassword,loginUsername:d.login_username||""});
 }
 function showReauthV721(message){
  const dialog=document.getElementById('reauthDialogV721'), state=mainAuthV721.snapshot();if(!dialog)return;
  document.getElementById('reauthMessageV721').textContent=message+' Isian yang masih terbuka dipertahankan di tab ini; setelah masuk, tekan Simpan kembali.';
- const email=document.getElementById('reauthEmailV721');email.value=state?.email||'';email.readOnly=!!email.value;
+ const email=document.getElementById('reauthEmailV721');email.value=AppState.loginUsername||state?.email||'';email.readOnly=!!email.value;
  document.getElementById('reauthPasswordV721').value='';
  if(!dialog.open)dialog.showModal();
 }
@@ -147,6 +147,7 @@ async function reauthV721(e){
    message.textContent='Akun atau peran berbeda. Keluar terlebih dahulu; formulir lama tidak dapat dipindahkan ke akun lain.';return;
   }
   mainAuthV721.replace(d,old.subject);setProfileV721(d);
+  if(d.wajibGantiPassword){document.getElementById('reauthDialogV721').close();showApp();return;}
   document.getElementById('reauthPasswordV721').value='';document.getElementById('reauthDialogV721').close();
   showToast('Sesi dipulihkan','Lanjutkan formulir, lalu tekan Simpan kembali jika sebelumnya gagal.','success');
  }catch(e){message.textContent=e.message||'Sesi tidak dapat dipulihkan.';}finally{btn.disabled=false;}
@@ -293,27 +294,27 @@ async function handleLogin(event) {
     return;
   }
   try{mainAuthV721.replace(res.data);AppState.token=newHandleV721();setProfileV721(res.data);}
-  catch(e){errBox.textContent='Sesi baru tidak valid. Pastikan backend V7.2.3 sudah dideploy.';errBox.style.display='block';return;}
+  catch(e){errBox.textContent='Sesi baru tidak valid. Pastikan backend V7.2.4 sudah dideploy.';errBox.style.display='block';return;}
   document.getElementById('loginPassword').value='';
-  if (res.data.wajibGantiPassword) {
-    new bootstrap.Modal(document.getElementById('forceChangePwModal')).show();
-  }
   showApp();
 }
 
+function clearForcePwV724(){for(const id of ['pwAwalV724','newPw1','newPw2']){const e=document.getElementById(id);if(e)e.value='';}}
 async function submitForceChangePassword() {
-  const p1 = document.getElementById('newPw1').value;
-  const p2 = document.getElementById('newPw2').value;
-  if (p1.length < 6) return showToast('Peringatan', 'Password minimal 6 karakter.', 'warning');
-  if (p1 !== p2) return showToast('Peringatan', 'Konfirmasi password tidak sama.', 'warning');
-  const res = await callServer('gantiPassword', [AppState.token, null, p1]);
-  if (res.success) {
-    showToast('Berhasil', res.message, 'success');
-    bootstrap.Modal.getInstance(document.getElementById('forceChangePwModal')).hide();
-  } else showToast('Gagal', res.message, 'danger');
+  const old=document.getElementById('pwAwalV724').value,p1=document.getElementById('newPw1').value,p2=document.getElementById('newPw2').value,b=document.getElementById('submitForcePwV724');
+  if(!old||p1.length<12||p1===old)return showToast('Peringatan','Masukkan password sementara dan password baru berbeda minimal 12 karakter.','warning');
+  if(p1!==p2)return showToast('Peringatan','Konfirmasi password tidak sama.','warning');
+  if(b.disabled)return;b.disabled=true;
+  try{
+    const res=await callServer('gantiPassword',[AppState.token,old,p1],45000);
+    clearForcePwV724();
+    if(res.success){handleLogout();showToast('Berhasil',res.message,'success');}
+    else showToast('Gagal',res.message,'danger');
+  }finally{b.disabled=false;}
 }
 
 function handleLogout(){
+ clearForcePwV724();if(typeof clearImportUsersV724==="function")clearImportUsersV724();
  const ub=document.getElementById('modeUjiBannerV722');if(ub){ub.hidden=true;ub.textContent='';}
  const old=mainAuthV721.snapshot();mainAuthV721.clear();
  Store.remove('s','simguru_token');Store.remove('s','simguru_profile');
@@ -337,10 +338,14 @@ function renderLogoutReset() {
   document.getElementById('appShell').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('loginForm').reset();
-  Object.assign(AppState, { token: null, nama: '', peran: [], menu: [] });
+  Object.assign(AppState, { token: null, nama: '', peran: [], menu: [], wajibGantiPassword:false,loginUsername:'' });
 }
 
 function showApp() {
+  if(AppState.wajibGantiPassword){
+    setDisplay('appShell','none');setDisplay('loginScreen','none');setDisplay('loadingOverlay','none');
+    clearForcePwV724();bootstrap.Modal.getOrCreateInstance(document.getElementById('forceChangePwModal')).show();return;
+  }
   refreshModeUjiV722();
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appShell').style.display = 'block';
@@ -2169,10 +2174,11 @@ function renderManajemenUser() {
         <div class="d-flex flex-wrap gap-2">
           <button class="btn btn-ghost btn-sm" id="btnSinkronGuru" onclick="sinkronAkunGuruUI(false)" title="Sinkron akun guru"><i class="bi bi-arrow-repeat"></i> Sinkron Data Guru</button>
           <button class="btn btn-ghost btn-sm" id="btnSinkronMurid" onclick="sinkronAkunMuridUI()"><i class="bi bi-people"></i> Sinkron Data Siswa</button>
+          <button class="btn btn-primary btn-sm" onclick="openImportUsersV724()"><i class="bi bi-file-earmark-arrow-up"></i> Impor Pengguna</button>
           <button class="btn btn-primary btn-sm" onclick="openTambahUserForm()"><i class="bi bi-plus-lg"></i> Tambah Pengguna</button>
         </div>
       </div>
-      <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Akun menggunakan email resmi dan Supabase Auth. Password tidak ditampilkan. Sinkron data membuka pratinjau dan undangan email resmi; tidak membuat akun diam-diam.</div>
+      <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Login NIS/NIP atau email resmi melalui Supabase Auth. Impor pengguna membuat password sementara unik; undangan email tetap tersedia. Password tidak disimpan di daftar pengguna.</div>
       <div class="mb-3"><label class="form-label" for="searchAkunUser">Cari akun pengguna</label><input class="form-control" id="searchAkunUser" placeholder="Cari username, nama, peran, atau status..." oninput="filterAkunUser(this.value)"></div>
       <div class="table-wrap"><table class="data-table" id="tableUser">
         <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Tertaut ke data master</th><th>Status</th><th>Password</th><th>Aksi</th></tr></thead>
@@ -2244,16 +2250,16 @@ function drawUserTable() {
   UserState.murid.forEach(x=>{namaGuru[String(x.id_murid)]=x.nama;});
   UserState.guru.forEach(x => { namaGuru[String(x.id_guru)] = x.nama; });
   const q=pageValueV5831('searchAkunUser');
-  const matches=list.map((u,i)=>({u,i})).filter(({u})=>!q||[u.username,u.nama,u.peran,u.status_aktif,namaGuru[String(u.id_referensi)]].join(' ').toLowerCase().includes(q));
+  const matches=list.map((u,i)=>({u,i})).filter(({u})=>!q||[u.login_username,u.username,u.nama,u.peran,u.status_aktif,namaGuru[String(u.id_referensi)]].join(' ').toLowerCase().includes(q));
   const page=pageSliceV5831('user',matches,q,drawUserTable);
   tbody.innerHTML = matches.length ? page.rows.map(({u,i}) => `
-    <tr><td>${esc(u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td>
+    <tr><td>${esc(u.login_username||u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td>
     <td>${u.id_referensi ? esc(namaGuru[String(u.id_referensi)] || 'Referensi siswa/guru') : '<span class="text-muted">-</span>'}</td>
     <td>${esc(u.status_aktif)}</td>
-    <td class="text-nowrap">Dikelola Supabase Auth</td>
+    <td class="text-nowrap">${u.wajib_ganti_password==="TRUE"?"Wajib ganti password":"Dikelola Supabase Auth"}</td>
     <td class="text-nowrap">
       <button class="btn btn-ghost btn-sm" data-action="edituser" data-idx="${i}" title="Ubah pengguna"><i class="bi bi-pencil"></i> Ubah</button>
-      <button class="btn btn-ghost btn-sm" data-action="resetpw" data-idx="${i}"><i class="bi bi-key"></i> Kirim reset</button>
+      <button class="btn btn-ghost btn-sm" data-action="resetpw" data-idx="${i}"><i class="bi bi-key"></i> ${u.managed_local==="TRUE"?"Reset lokal":"Kirim reset"}</button>
       <button class="btn btn-ghost btn-sm text-danger" data-action="hapususer" data-idx="${i}"><i class="bi bi-trash"></i> Hapus</button>
     </td></tr>`).join('') : `<tr><td colspan="7">${emptyState(q?'Tidak ada hasil pencarian.':'Belum ada pengguna.')}</td></tr>`;
   pageMountV5831('pagerUser',page);
@@ -2425,11 +2431,12 @@ async function submitTambahUser() {
 function openEditUser(u) {
   UserState.edit = u;
   const peran = String(u.peran || '').split(',').map(x => x.trim());
-  document.getElementById('euUsername').value = u.username || '';
+  document.getElementById('euUsername').value = u.username || ''; document.getElementById('euUsername').readOnly=u.managed_local==='TRUE';
   document.getElementById('euNama').value = u.nama || '';
   document.getElementById('euPeran').innerHTML = USER_PERAN.map(([k, l]) =>
-    `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="euP_${k}" ${peran.indexOf(k) !== -1 ? 'checked' : ''}><label class="form-check-label" for="euP_${k}">${esc(l)}</label></div>`).join('');
+    `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="euP_${k}" ${peran.indexOf(k) !== -1 ? 'checked' : ''} ${u.managed_local==='TRUE'&&(k==='ADM'||(peran.includes('MRD')?k!=='MRD':k==='MRD'))?'disabled':''}><label class="form-check-label" for="euP_${k}">${esc(l)}</label></div>`).join('');
   document.getElementById('euGuru').innerHTML = peran.includes('MRD')?'<option value="">— Pilih siswa —</option>'+UserState.murid.map(m=>`<option value="${esc(m.id_murid)}" ${String(m.id_murid)===String(u.id_referensi)?'selected':''}>${esc(m.nama)}</option>`).join(''):userGuruOptions(u.id_referensi || '', '— Tidak ditautkan —');
+  document.getElementById('euGuru').disabled=u.managed_local==='TRUE';
   document.getElementById('euStatus').value = u.status_aktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
   document.getElementById('euPassword').value = '';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('userEditModal')).show();
@@ -2458,6 +2465,7 @@ async function submitEditUser() {
   } else showToast('Gagal', res.message, 'danger');
 }
 async function handleResetPassword(idUser) {
+ const u=(CrudCache.Pengguna||[]).find(x=>x.id_user===idUser);if(u?.managed_local==="TRUE")return resetLocalPasswordV724(u);
   if(!confirm('Kirim tautan reset password ke email resmi akun ini?'))return;
   const res = await callServer('resetPasswordPengguna', [AppState.token, idUser]);
   if (res.success) { showToast('Tautan reset', res.message, 'success'); loadUserTable(); }
@@ -2635,7 +2643,7 @@ async function handleGantiPasswordProfil(event) {
   const lama = document.getElementById('pwLama').value, b1 = document.getElementById('pwBaru1').value, b2 = document.getElementById('pwBaru2').value;
   if (b1 !== b2) return showToast('Peringatan', 'Konfirmasi password tidak sama.', 'warning');
   const res = await callServer('gantiPassword', [AppState.token, lama, b1]);
-  if (res.success) { showToast('Berhasil', res.message, 'success'); event.target.reset(); }
+  if (res.success) { event.target.reset(); if(res.data?.login_again)handleLogout();showToast('Berhasil', res.message, 'success'); }
   else showToast('Gagal', res.message, 'danger');
 }
 // ============================================================
@@ -5349,7 +5357,7 @@ async function refreshModeUjiV722(){
   const res=await callServer('getModeUjiV722',[],10000);
   if(handle!==AppState.token)return;
   const b=document.getElementById('modeUjiBannerV722');if(!b)return;
-  if(!res.success){b.hidden=false;b.textContent='Status mode uji tidak dapat diperiksa. Pastikan backend V7.2.3 dan koneksi aktif sebelum mencatat.';return;}
+  if(!res.success){b.hidden=false;b.textContent='Status mode uji tidak dapat diperiksa. Pastikan backend V7.2.4 dan koneksi aktif sebelum mencatat.';return;}
   const state=res.data?.state;
   b.hidden=state==='normal';
   b.textContent=state==='testing'?'MODE UJI COBA • Transaksi baru ditandai sebagai data uji. Jangan input data sekolah sebenarnya.':state==='cleanup'?'PEMBERSIHAN DATA UJI • Semua pencatatan transaksi dijeda oleh administrator.':state==='normal'?'':'Status mode uji tidak dikenali; hubungi administrator.';
