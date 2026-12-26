@@ -3,3 +3,26 @@
 
 #archive-reader{width:min(1000px,95vw);max-width:95vw;max-height:90vh;overflow:auto}.reader-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.reader-controls label{max-width:110px}#archive-reader td:last-child{white-space:normal;overflow-wrap:anywhere;max-width:540px;font-size:12px}
 .health-hero .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.health-service{border:1px solid var(--line);border-radius:13px;background:#f5fbfc9c;padding:15px;min-width:0}.health-service .section-head{margin:0;gap:8px;align-items:start}.health-service p{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.health-metrics .metric strong{font-size:clamp(18px,1.8vw,27px);letter-spacing:-.5px}.health-metrics .metric .health-date{font-size:17px;line-height:1.35}.health-metrics .metric{gap:7px}.health-hero .primary{background:#d1f2ef;color:#123d42}.health-hero .primary:hover{background:#fff}.health-hero .secondary{background:#ffffff10;color:#f2f9fc;border-color:#9cbbc7}.health-hero .secondary:hover{background:#ffffff25}#health-message{margin:0}#health-history td:last-child{white-space:normal;min-width:160px}@media(max-width:650px){.health-hero{display:grid}.health-hero .actions{justify-content:start}.health-grid{grid-template-columns:1fr}.health-metrics .metric{padding:13px}}
+
+/* Test lifecycle, aligned with the existing glass administrator panels. */
+.test-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.test-actions{margin:12px 0;flex-wrap:wrap}
+.test-filters{border:1px solid #b7c7d6;border-radius:12px;margin:12px 0;padding:12px 16px;min-width:0}
+.test-filters legend{font-weight:650;padding:0 6px;font-size:.86rem}
+.test-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:12px}
+.test-kinds label,.test-filters>label{display:flex;align-items:center;gap:6px;font-size:.9rem}
+.test-kinds input,.test-filters>label input{width:auto;margin:0;accent-color:#2354cc}
+.test-dates{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.test-dates label{flex:1;min-width:150px}.test-dates input{display:block;width:100%}
+#test-preview-result h4{margin:12px 0}#test-preview-result details{margin:14px 0}#test-preview-result summary{cursor:pointer;font-weight:600}
+@media(max-width:550px){.test-metrics{grid-template-columns:1fr 1fr}.test-dates label{min-width:130px}.test-dates button{width:100%}}
+
+/* V7.2.3 export dashboard */
+.export-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}
+.export-warning{background:#fff3d7;border:1px solid #e2bd7a;border-radius:12px;padding:12px;color:#6a4510;font-size:.9rem;line-height:1.5}
+.export-kinds label{padding:7px 9px;border-radius:8px;background:rgba(235,244,249,.7)}
+.export-actions{margin:16px 0;flex-wrap:wrap}
+#export-progress{width:100%;height:12px;margin:14px 0 0;accent-color:#087b86}
+#exportdata details{margin:18px 0}#exportdata summary{font-weight:650;cursor:pointer}
+#export-year{width:100%;border:1px solid #aabfce;border-radius:10px;background:white;padding:10px;font:inherit;color:inherit}
+@media(max-width:610px){.export-metrics{grid-template-columns:1fr 1fr}.export-actions button{flex:1 1 140px}}

@@ -45,6 +45,8 @@ const MENU_DEFS = {
   kirimLaporan:   { label: 'Kirim Laporan ke Ortu', icon: 'bi-send', section: 'Kesiswaan' },
   tahunAjaran:    { label: 'Tahun Pelajaran', icon: 'bi-calendar-range', section: 'Administrasi' },
   backupDb:       { label: 'Administrator / Arsip & Reset', icon: 'bi-database-down', section: 'Administrasi' },
+  dataUjiV722:    { label: 'Data Uji Coba', icon: 'bi-clipboard-check', section: 'Administrasi' },
+  exportDbV723:   { label: 'Ekspor Database', icon: 'bi-download', section: 'Administrasi' },
   profil:         { label: 'Profil Saya', icon: 'bi-person-circle', section: 'Akun' }
 };
 const BOTTOM_NAV_PRIORITY = ['dashboard', 'berandaMurid', 'absensiGuru', 'jurnal', 'absenSiswa', 'scanGerbang', 'pelanggaran', 'laporan', 'jadwal', 'profil'];
@@ -61,7 +63,7 @@ function publicKeyV71(key) {
 async function sendServerV721(fnName,args,token,batas){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),batas);
  try{
-  const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik';
+  const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik'||fnName==='getModeUjiV722';
   const r=await fetch(SIMGURU_API_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:SIMGURU_PUBLIC_KEY,...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:fnName,args:publicAction?args:[null,...args.slice(1)]}),signal:ctrl.signal,cache:'no-store',redirect:'error'});
   const data=await r.json().catch(()=>null);
   const ok=r.ok&&data&&typeof data.success==='boolean'&&data.success;
@@ -73,7 +75,7 @@ async function sendServerV721(fnName,args,token,batas){
 async function callServer(fnName,args=[],timeoutMs){
  const batas=timeoutMs||SERVER_TIMEOUT_MS;
  if(typeof SIMGURU_API_URL!=='string'||!SIMGURU_API_URL||SIMGURU_API_URL.includes('GANTI_')||!publicKeyV71(SIMGURU_PUBLIC_KEY))return {success:false,data:null,message:'URL Supabase dan publishable key belum diisi di js/config.js.'};
- const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik';
+ const publicAction=fnName==='doLogin'||fnName==='getPengaturanPublik'||fnName==='getModeUjiV722';
  try{
   if(publicAction)return (await sendServerV721(fnName,args,null,batas)).result;
   // Legacy components keep a stable session identifier for cache and navigation guards.
@@ -291,7 +293,7 @@ async function handleLogin(event) {
     return;
   }
   try{mainAuthV721.replace(res.data);AppState.token=newHandleV721();setProfileV721(res.data);}
-  catch(e){errBox.textContent='Sesi baru tidak valid. Pastikan backend V7.2.1 sudah dideploy.';errBox.style.display='block';return;}
+  catch(e){errBox.textContent='Sesi baru tidak valid. Pastikan backend V7.2.3 sudah dideploy.';errBox.style.display='block';return;}
   document.getElementById('loginPassword').value='';
   if (res.data.wajibGantiPassword) {
     new bootstrap.Modal(document.getElementById('forceChangePwModal')).show();
@@ -312,6 +314,7 @@ async function submitForceChangePassword() {
 }
 
 function handleLogout(){
+ const ub=document.getElementById('modeUjiBannerV722');if(ub){ub.hidden=true;ub.textContent='';}
  const old=mainAuthV721.snapshot();mainAuthV721.clear();
  Store.remove('s','simguru_token');Store.remove('s','simguru_profile');
  const dg=document.getElementById('reauthDialogV721');if(dg?.open)dg.close();
@@ -338,6 +341,7 @@ function renderLogoutReset() {
 }
 
 function showApp() {
+  refreshModeUjiV722();
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appShell').style.display = 'block';
   document.getElementById('userNameChip').textContent = AppState.nama;
@@ -355,6 +359,7 @@ function showApp() {
 function sesuaikanMenuV54(menu, peran) {
   const list = [...new Set(Array.isArray(menu) ? menu : [])];
   const roles = Array.isArray(peran) ? peran : [];
+  if (roles.includes('ADM'))for(const k of ['dataUjiV722','exportDbV723'])if(!list.includes(k))list.push(k);
   if (roles.includes('GR')) ['kelasMapel','jadwal'].forEach(k=>{if(!list.includes(k))list.push(k);});
   return roles.includes('KS') && !roles.includes('ADM')
     ? list.filter(key => MENU_DEFS[key] && MENU_DEFS[key].section !== 'Administrasi')
@@ -533,7 +538,7 @@ function navigateTo(pageKey) {
     absensiGuru: renderAbsensiGuru, scanGerbang: renderAbsenSiswa, absenSiswa: renderAbsenSiswa, barcodeSiswa: renderBarcodeSiswa,
     jurnal: renderJurnal, pengaturan: renderPengaturan,
     manajemenUser: renderManajemenUser, logAktivitas: renderLogAktivitas, profil: renderProfil,
-    tahunAjaran: renderV71AdminPortal, backupDb: renderV71AdminPortal,
+    tahunAjaran: renderV71AdminPortal, backupDb: renderV71AdminPortal, dataUjiV722: renderDataUjiV722, exportDbV723: renderExportV723,
     supervisi: renderSupervisi, kirimLaporan: renderKirimLaporan,
     piketSiswa: renderPiketSiswaV5, laporanPiketSiswa: renderLaporanPiketV5
   };
@@ -5333,4 +5338,33 @@ async function pdfPiketV5(){
   supFooterPdf(doc,m);doc.save(namaFilePiketV5(m,'pdf'));
 }
 
-function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.1</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
+function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.2.3</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
+
+// A banner, not a permission check; authoritative enforcement is the database trigger.
+let modeUjiLoadingV722=false;
+async function refreshModeUjiV722(){
+ if(!AppState.token||document.hidden||modeUjiLoadingV722)return;
+ const handle=AppState.token;modeUjiLoadingV722=true;
+ try{
+  const res=await callServer('getModeUjiV722',[],10000);
+  if(handle!==AppState.token)return;
+  const b=document.getElementById('modeUjiBannerV722');if(!b)return;
+  if(!res.success){b.hidden=false;b.textContent='Status mode uji tidak dapat diperiksa. Pastikan backend V7.2.3 dan koneksi aktif sebelum mencatat.';return;}
+  const state=res.data?.state;
+  b.hidden=state==='normal';
+  b.textContent=state==='testing'?'MODE UJI COBA • Transaksi baru ditandai sebagai data uji. Jangan input data sekolah sebenarnya.':state==='cleanup'?'PEMBERSIHAN DATA UJI • Semua pencatatan transaksi dijeda oleh administrator.':state==='normal'?'':'Status mode uji tidak dikenali; hubungi administrator.';
+ }finally{modeUjiLoadingV722=false;}
+}
+setInterval(refreshModeUjiV722,30000);
+document.addEventListener('visibilitychange',refreshModeUjiV722);
+window.addEventListener('online',refreshModeUjiV722);
+function renderDataUjiV722(){
+ const c=document.getElementById('app-container');
+ if(!punyaPeran(['ADM'])){c.textContent='Hanya administrator.';return;}
+ c.innerHTML='<div class="card p-4"><h3>Data Uji Coba</h3><p>Mulai sesi uji, tandai transaksi baru, lalu bersihkan berdasarkan modul dan tanggal. Penghapusan hanya menyentuh data bertanda uji, bukan catatan asli atau data master.</p><a class="btn btn-primary align-self-start" href="./admin/#testdata" target="_blank" rel="noopener">Buka pengelolaan data uji</a><small class="text-muted mt-2">Masuk kembali dengan akun administrator.</small></div>';
+}
+
+function renderExportV723(){
+ const c=document.getElementById('app-container');if(!punyaPeran(['ADM'])){c.textContent='Hanya administrator.';return;}
+ c.innerHTML='<div class="card p-4"><h3>Backup &amp; Ekspor Database</h3><p>Unduh data logis dalam JSON, Excel, atau workbook yang sesuai struktur V5.8.3.2. Verifikasi jumlah data dan kondisi arsip sebelum pemulihan.</p><a class="btn btn-primary align-self-start" href="./admin/#exportdata" target="_blank" rel="noopener">Buka ekspor database</a><small class="text-muted mt-2">Masuk kembali menggunakan akun administrator.</small></div>';
+}

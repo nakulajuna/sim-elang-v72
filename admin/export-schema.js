@@ -1,0 +1,256 @@
+/* V7.2.3: approved logical columns, not Auth credentials. */
+const EXPORT_SCHEMA_V723=Object.freeze({
+  "Guru": [
+    "id_guru",
+    "NIP",
+    "NUPTK",
+    "nama",
+    "jenis_kelamin",
+    "no_hp",
+    "email",
+    "mapel_utama",
+    "status_kepegawaian",
+    "id_foto_drive",
+    "status_aktif"
+  ],
+  "Murid": [
+    "id_murid",
+    "NIS",
+    "NISN",
+    "nama",
+    "jenis_kelamin",
+    "tanggal_lahir",
+    "alamat",
+    "id_kelas",
+    "no_hp",
+    "status_keaktifan",
+    "kode_qr",
+    "id_foto_drive",
+    "nama_ortu",
+    "email_ortu"
+  ],
+  "Kelas": [
+    "id_kelas",
+    "nama_rombel",
+    "tingkat",
+    "id_wali_kelas",
+    "ruang",
+    "nama_wali_kelas"
+  ],
+  "Mapel": [
+    "id_mapel",
+    "nama_mapel",
+    "kelompok",
+    "KKM_KKTP"
+  ],
+  "Jadwal": [
+    "id_jadwal",
+    "hari",
+    "jam_ke",
+    "waktu_mulai",
+    "waktu_selesai",
+    "id_mapel",
+    "nama_mapel",
+    "id_guru",
+    "nama_guru",
+    "id_kelas",
+    "nama_kelas",
+    "ruang"
+  ],
+  "JadwalPiket": [
+    "id_piket",
+    "hari",
+    "id_guru",
+    "nama_guru"
+  ],
+  "AbsensiGuru": [
+    "id",
+    "id_guru",
+    "nama_guru",
+    "tanggal",
+    "jam_masuk",
+    "jam_pulang",
+    "foto_masuk_id",
+    "foto_pulang_id",
+    "lat_masuk",
+    "lng_masuk",
+    "jarak_meter",
+    "status",
+    "keterangan",
+    "lampiran_id",
+    "lat_pulang",
+    "lng_pulang"
+  ],
+  "AbsensiMurid": [
+    "id",
+    "id_murid",
+    "nama_murid",
+    "id_kelas",
+    "nama_kelas",
+    "tanggal",
+    "waktu_scan",
+    "status",
+    "id_petugas",
+    "keterangan",
+    "sumber",
+    "jam_pulang",
+    "id_petugas_pulang"
+  ],
+  "Jurnal": [
+    "id",
+    "tanggal",
+    "id_jadwal",
+    "id_guru",
+    "nama_guru",
+    "nama_mapel",
+    "nama_kelas",
+    "materi",
+    "tujuan_pembelajaran",
+    "aktivitas",
+    "jml_hadir",
+    "jml_tidak_hadir",
+    "catatan_refleksi"
+  ],
+  "LogAktivitas": [
+    "id",
+    "waktu",
+    "id_user",
+    "nama_user",
+    "aksi",
+    "modul",
+    "keterangan"
+  ],
+  "Pengaturan": [
+    "kunci",
+    "nilai"
+  ],
+  "TahunAjaran": [
+    "id_ta",
+    "tahun_ajaran",
+    "semester",
+    "tanggal_mulai",
+    "tanggal_selesai",
+    "status_aktif"
+  ],
+  "JenisPelanggaran": [
+    "id_jenis",
+    "nama_pelanggaran",
+    "kategori",
+    "poin",
+    "status_aktif",
+    "pemicu_otomatis"
+  ],
+  "Pelanggaran": [
+    "id",
+    "tanggal",
+    "jam",
+    "id_murid",
+    "nama_murid",
+    "NIS",
+    "kelas",
+    "id_jenis",
+    "nama_pelanggaran",
+    "kategori",
+    "poin",
+    "keterangan",
+    "tindak_lanjut",
+    "id_pencatat",
+    "nama_pencatat",
+    "foto_id",
+    "kunci_otomatis"
+  ],
+  "JenisPrestasi": [
+    "id_jenis",
+    "nama_prestasi",
+    "tingkat",
+    "poin",
+    "status_aktif"
+  ],
+  "Prestasi": [
+    "id",
+    "tanggal",
+    "jam",
+    "id_murid",
+    "nama_murid",
+    "NIS",
+    "kelas",
+    "id_jenis",
+    "nama_prestasi",
+    "tingkat",
+    "poin",
+    "keterangan",
+    "id_pencatat",
+    "nama_pencatat",
+    "foto_id"
+  ],
+  "Supervisi": [
+    "id",
+    "tanggal",
+    "id_guru",
+    "nama_guru",
+    "nama_kelas",
+    "nama_mapel",
+    "skor_json",
+    "nilai",
+    "predikat",
+    "temuan",
+    "rekomendasi",
+    "tindak_lanjut",
+    "id_pencatat",
+    "nama_pencatat",
+    "indikator_json"
+  ],
+  "LogEmailOrtu": [
+    "waktu_ms",
+    "waktu",
+    "id_murid",
+    "nama",
+    "email",
+    "periode",
+    "param",
+    "isi",
+    "oleh"
+  ],
+  "IndikatorSupervisi": [
+    "kode",
+    "kelompok",
+    "teks"
+  ],
+  "PiketSiswa": [
+    "id",
+    "tanggal",
+    "jenis",
+    "lokasi",
+    "id_murid",
+    "nama_murid",
+    "NIS",
+    "kelas",
+    "status",
+    "keterangan",
+    "id_petugas",
+    "nama_petugas",
+    "diperbarui"
+  ],
+  "PemetaanAkun": [
+    "id_user",
+    "username",
+    "nama",
+    "peran",
+    "id_referensi",
+    "status_aktif"
+  ],
+  "MetadataFile": [
+    "file_id",
+    "mime",
+    "name",
+    "bytes",
+    "sha256",
+    "purpose",
+    "created_at"
+  ],
+  "SaldoArsip": [
+    "student_key",
+    "pel",
+    "pres"
+  ]
+});
