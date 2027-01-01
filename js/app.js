@@ -651,7 +651,7 @@ async function bukaPratinjauServer(fnName, idRec, judul) {
     if (/^image\//.test(d.mimeType)) {
       box.innerHTML = `<img src="${url}" class="img-fluid rounded" alt="Lampiran surat">`;
     } else if (d.mimeType === 'application/pdf') {
-      box.innerHTML = `<object data="${url}" type="application/pdf" style="width:100%;height:70vh;border:0;"><div class="text-muted small py-4">Pratinjau PDF tidak didukung di perangkat ini. Gunakan tombol Unduh.</div></object>`;
+      box.innerHTML = `<iframe src="${url}" title="Pratinjau lampiran PDF" style="width:100%;height:70vh;border:0;"></iframe><div class="text-muted small py-2">Jika pratinjau PDF tidak tampil, gunakan tombol Unduh.</div>`;
     } else {
       box.innerHTML = emptyState('Pratinjau tidak tersedia untuk jenis file ini. Gunakan tombol Unduh.');
     }
@@ -3172,6 +3172,8 @@ const _skripSedangDimuat = Object.create(null);
 function muatSkripSekali(url) {
   if (url.includes('jspdf.umd.min.js') && window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
   if (url.includes('jspdf.plugin.autotable.min.js') && window.jspdf && window.jspdf.jsPDF && typeof new window.jspdf.jsPDF().autoTable === 'function') return Promise.resolve();
+  const allowed = new Set([JSPDF_URL, AUTOTABLE_URL, ...Object.values(VENDOR_V55).map(item=>item[0])]);
+  if (!allowed.has(url)) return Promise.reject(new Error('Pustaka tidak diizinkan.'));
   if (_skripSedangDimuat[url]) return _skripSedangDimuat[url];
   _skripSedangDimuat[url] = new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -5346,7 +5348,7 @@ async function pdfPiketV5(){
   supFooterPdf(doc,m);doc.save(namaFilePiketV5(m,'pdf'));
 }
 
-function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.2.3</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
+function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.2.5</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
 
 // A banner, not a permission check; authoritative enforcement is the database trigger.
 let modeUjiLoadingV722=false;

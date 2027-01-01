@@ -14,7 +14,8 @@ function fail(e){notice(e?.message||"Operasi gagal",true);}
 function formatDate(s){if(!s)return "—";const d=new Date(s.length===10?s+"T00:00:00+07:00":s);return new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",...(s.length>10?{timeStyle:"short"}:{}),timeZone:"Asia/Jakarta"}).format(d);}
 async function request(path,body,token=null,method="POST"){
  const headers={apikey:cfg.key,"Content-Type":"application/json"};if(token)headers.Authorization="Bearer "+token;
- const r=await fetch(cfg.url.replace(/\/$/,"")+path,{method,headers,cache:"no-store",...(path.includes("system-health")||path.includes("v72_health_history")||path.includes("v723_export_")?{signal:AbortSignal.timeout(40000)}:{}),...(method==="GET"?{}:{body:JSON.stringify(body)})});
+ const timeout=path.includes("admin-archive")?120000:(path.includes("system-health")||path.includes("v72_health_history")||path.includes("v723_export_")?40000:30000);
+ let r;try{r=await fetch(cfg.url.replace(/\/$/,"")+path,{method,headers,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(timeout),...(method==="GET"?{}:{body:JSON.stringify(body)})});}catch(e){if(e?.name==="TimeoutError"||e?.name==="AbortError")throw Error("Waktu permintaan habis. Status operasi belum pasti; periksa data sebelum mencoba kembali.");throw e;}
  const raw=await r.text();let data;try{data=JSON.parse(raw);}catch{data=raw;}
  if(!r.ok)throw Object.assign(Error(data?.error_description||data?.message||data?.msg||data?.error||"Permintaan gagal ("+r.status+")"),{status:r.status,data});
  return data;
@@ -69,7 +70,7 @@ function clearSession(){if(typeof clearExportV723==="function")clearExportV723()
 document.querySelector(".logout").onclick=async()=>{if(busy){stopped=true;notice("Jeda operasi terlebih dahulu sebelum keluar.");return;}const t=session?.access_token;clearSession();if(t)try{await request("/auth/v1/logout?scope=local",{},t);}catch{};put("login-status","Anda telah keluar.");};
 $("login-form").onsubmit=async e=>{e.preventDefault();const b=$("login-button");if(!validConfig()){put("login-status","Isi URL dan publishable key proyek baru di config.js terlebih dahulu.");return;}b.disabled=true;put("login-status","Memeriksa akses…");try{const r=await request("/auth/v1/token?grant_type=password",{email:$("email").value.trim(),password:$("password").value});adminAuthV721.replace(r);await load();$("login").hidden=true;$("shell").hidden=false;$("password").value="";switchView(location.hash==="#testdata"?"testdata":location.hash==="#exportdata"?"exportdata":"dashboard");notice("");loadHealth();}catch(e){clearSession();put("login-status",e.message);}finally{b.disabled=false;}};
 if(!validConfig())put("login-status","Konfigurasi Supabase belum diisi.");
-if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).catch(()=>{});
 
 let readingYear=null;
 function openArchive(y){readingYear=y.id;put("archive-reader-title","Arsip "+yearText(y.id));$("archive-part").value="1";$("archive-part").max=String(Math.max(1,y.parts));$("archive-page").value="1";$("archive-reader-rows").replaceChildren();$("archive-reader").showModal();readArchive(false);}
