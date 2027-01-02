@@ -11,7 +11,8 @@ const EXPORT_SCHEMA_V723=Object.freeze({
     "mapel_utama",
     "status_kepegawaian",
     "id_foto_drive",
-    "status_aktif"
+    "status_aktif",
+    "hari_kerja_riwayat"
   ],
   "Murid": [
     "id_murid",

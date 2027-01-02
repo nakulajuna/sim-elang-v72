@@ -571,7 +571,7 @@ function showToast(title, body, variant) {
   new bootstrap.Toast(toastEl, { delay: 4000 }).show();
 }
 function statusChipHtml(status) {
-  const map = { 'Hadir': 'hadir', 'Terlambat': 'terlambat', 'Izin': 'izin', 'Sakit': 'sakit', 'Alpa': 'alpa', 'Tidak Hadir': 'tidakhadir', 'Tanpa Keterangan': 'tidakhadir', 'Belum Presensi': 'netral', 'Pulang': 'netral' };
+  const map = { 'Hadir': 'hadir', 'Terlambat': 'terlambat', 'Izin': 'izin', 'Sakit': 'sakit', 'Alpa': 'alpa', 'Tidak Hadir': 'tidakhadir', 'Tanpa Keterangan': 'tidakhadir', 'Belum Presensi': 'netral', 'Tidak Terjadwal':'netral', 'Pulang': 'netral' };
   const cls = map[status] || 'izin';
   return `<span class="chip-status chip-${cls}"><span class="dot-lead"></span>${esc(status)}</span>`;
 }
@@ -699,7 +699,7 @@ function dashAttendanceCardV51(label, icon, data, kind) {
   return `<article class="kpi-card dash-kpi dash-kpi-${kind}">
     ${dashKpiHeaderV51(icon,label)}
     <div class="kpi-value">${dashPercentV51(d.persen)}</div>
-    <div class="dash-kpi-context">${dashNumberV51(d.total)} ${isGuru ? 'guru &amp; staf' : 'siswa'}</div>
+    <div class="dash-kpi-context">${isGuru&&d.wajib!==undefined?dashNumberV51(d.wajib)+' dari '+dashNumberV51(d.total)+' guru wajib hadir':dashNumberV51(d.total)+' '+(isGuru?'guru &amp; staf':'siswa')}</div>
     ${dashMeterV51(d.persen,label)}
     <div class="dash-stat-grid">
       ${dashStatV51('Hadir',d.hadir,'#10b981')}
@@ -708,6 +708,7 @@ function dashAttendanceCardV51(label, icon, data, kind) {
       ${dashStatV51('Izin',d.izin,'#7c3aed')}
       ${dashStatV51('Alpa',d.alpa || 0,'#dc2626')}
       ${dashStatV51('Belum tercatat',isGuru ? d.belum : d.belumScan,'#94a3b8')}
+      ${isGuru&&d.tidakTerjadwal!==undefined?dashStatV51('Tidak terjadwal',d.tidakTerjadwal,'#64748b'):''}
     </div>
   </article>`;
 }
@@ -842,7 +843,8 @@ const GD_STATUS = [
   { key: 'Sakit', label: 'Sakit', light: '#0284C7', dark: '#0EA5E9' },
   { key: 'Izin', label: 'Izin', light: '#7C3AED', dark: '#8B5CF6' },
   { key: 'Alpa', label: 'Alpa', light: '#DC2626', dark: '#EF4444' },
-  { key: 'Belum Presensi', label: 'Belum Presensi', light: '#94A3B8', dark: '#64748B' }
+  { key: 'Belum Presensi', label: 'Belum Presensi', light: '#94A3B8', dark: '#64748B' },
+  { key: 'Tidak Terjadwal', label: 'Tidak Terjadwal', light: '#64748B', dark: '#94A3B8' }
 ];
 function guruHadirCardHtml(list) {
   AppState.gd = { list: list || [], filter: '' };
@@ -1633,8 +1635,10 @@ defineCrud('Guru', {
   title: 'Data Guru & Staf', icon: 'bi-person-badge',
   columns: [
     { key: 'NIP', label: 'NIP' }, { key: 'nama', label: 'Nama' }, { key: 'mapel_utama', label: 'Mapel' },
-    { key: 'no_hp', label: 'No. HP' }, { key: 'status_aktif', label: 'Status' }
+    { key: 'no_hp', label: 'No. HP' }, { key: 'status_aktif', label: 'Status' },
+    { key:'hari_kerja_riwayat',label:'Hari Kerja',render:g=>esc(labelHariKerja7251(g)) }
   ],
+  rowActions:(g,i)=>punyaPeran(['ADM'])?`<button class="btn btn-ghost btn-sm" data-action="hariKerja7251" data-sheet="Guru" data-idx="${i}" title="Atur Hari Kerja"><i class="bi bi-calendar-week"></i></button>`:'',
   formFields: [
     { key: 'NIP', label: 'NIP' }, { key: 'NUPTK', label: 'NUPTK' }, { key: 'nama', label: 'Nama Lengkap', required: true },
     { key: 'jenis_kelamin', label: 'Jenis Kelamin', type: 'select', options: ['L', 'P'] },
@@ -1869,8 +1873,49 @@ document.addEventListener('click', event => {
   if (btn.dataset.action === 'edit') openCrudForm(sheetName, record);
   else if (btn.dataset.action === 'delete') confirmDeleteCrud(sheetName, record);
   else if (btn.dataset.action === 'aktifkan') aktifkanSemester(record);
+  else if(btn.dataset.action==='hariKerja7251'&&sheetName==='Guru'&&punyaPeran(['ADM']))openHariKerja7251(record);
 });
 
+const HARI_KERJA_7251=['','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+function riwayatHariKerjaUI7251(g){
+  try{const a=JSON.parse(g.hari_kerja_riwayat||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+}
+function labelJadwal7251(x){return x?.mode==='khusus'?(x.hari||[]).map(n=>HARI_KERJA_7251[n]).join(', '):'Reguler (hari sekolah)';}
+function labelHariKerja7251(g){
+  const a=riwayatHariKerjaUI7251(g),today=todayStamp(),cur=a.filter(x=>x.mulai<=today).at(-1),future=a.find(x=>x.mulai>today);
+  return labelJadwal7251(cur)+(future?' · berubah '+future.mulai:'');
+}
+function openHariKerja7251(g){
+  if(!punyaPeran(['ADM']))return;
+  const modalId='hariKerjaModal7251',old=document.getElementById(modalId);
+  if(old){bootstrap.Modal.getInstance(old)?.dispose();old.remove();}
+  const history=riwayatHariKerjaUI7251(g),today=todayStamp(),cur=history.filter(x=>x.mulai<=today).at(-1)||{mode:'reguler',hari:[]};
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal fade" id="${modalId}" tabindex="-1" aria-labelledby="hariKerjaTitle7251"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="hariKerjaTitle7251">Hari Kerja Guru</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <form id="hariKerjaForm7251"><div class="modal-body"><h6>${esc(g.nama)}</h6>
+    <label class="form-label mt-2" for="hariKerjaMulai7251">Mulai berlaku</label><input type="date" id="hariKerjaMulai7251" name="mulai" min="${today}" value="${today}" class="form-control" required>
+    <label class="form-label mt-3" for="hariKerjaMode7251">Sistem hari kerja</label><select id="hariKerjaMode7251" name="mode" class="form-select"><option value="reguler">Mengikuti hari kerja sekolah</option><option value="khusus">Hari kerja khusus</option></select>
+    <fieldset class="mt-3" id="hariKerjaDays7251"><legend class="form-label fs-6">Hari wajib hadir</legend><div class="row g-2">${HARI_KERJA_7251.slice(1).map((h,i)=>`<div class="col-6"><label class="form-check"><input class="form-check-input" type="checkbox" name="hari" value="${i+1}" ${cur.hari.includes(i+1)?'checked':''}> ${h}</label></div>`).join('')}</div></fieldset>
+    <p class="form-text">Hari libur dan hari di luar hari kerja sekolah tetap dikecualikan. Data presensi tidak dihapus. Tanggal mulai hari ini atau nanti; jadwal masa lalu tidak dapat diubah.</p>
+    <details class="mt-3"><summary>Riwayat perubahan (${history.length})</summary><ul class="small mt-2">${history.map(x=>`<li>${esc(x.mulai)} — ${esc(labelJadwal7251(x))}</li>`).join('')||'<li>Belum ada perubahan.</li>'}</ul></details>
+    <div class="small text-danger mt-2" aria-live="polite" id="hariKerjaMsg7251"></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary">Simpan Hari Kerja</button></div></form></div></div></div>`);
+  const el=document.getElementById(modalId),f=document.getElementById('hariKerjaForm7251'),mode=f.elements.mode,days=document.getElementById('hariKerjaDays7251'),msg=document.getElementById('hariKerjaMsg7251');
+  mode.value=cur.mode;const toggle=()=>{days.hidden=mode.value!=='khusus';days.disabled=days.hidden;};toggle();mode.addEventListener('change',toggle);
+  f.addEventListener('submit',async e=>{
+    e.preventDefault();const token=AppState.token,nav=navToken,btn=f.querySelector('[type="submit"]'),data=new FormData(f),hari=mode.value==='khusus'?data.getAll('hari').map(Number):[];
+    if(btn.disabled||!punyaPeran(['ADM']))return;
+    if(mode.value==='khusus'&&!hari.length){msg.textContent='Pilih minimal satu hari wajib hadir.';return;}
+    btn.disabled=true;msg.textContent='';
+    const r=await callServer('simpanHariKerjaGuruV7251',[token,{id_guru:g.id_guru,mulai:data.get('mulai'),mode:mode.value,hari}]);
+    if(token!==AppState.token||nav!==navToken||!el.isConnected)return;
+    btn.disabled=false;
+    if(!r.success){msg.textContent=r.message;return;}
+    showToast('Berhasil',r.message,'success');bootstrap.Modal.getInstance(el)?.hide();loadCrudData('Guru');
+  });
+  el.addEventListener('hidden.bs.modal',()=>{bootstrap.Modal.getInstance(el)?.dispose();el.remove();},{once:true});
+  bootstrap.Modal.getOrCreateInstance(el).show();
+}
 let currentCrudSheet = null, currentCrudRecord = null;
 function openCrudForm(sheetName, record) {
   const cfg = CrudRegistry[sheetName];
@@ -3370,7 +3415,7 @@ function lapKolomRekap(jenis) {
   const angka = [{ h: 'Hadir', k: 'hadir', w: 8 }, { h: 'Terlambat', k: 'terlambat', w: 11 }, { h: 'Sakit', k: 'sakit', w: 8 }, { h: 'Izin', k: 'izin', w: 8 }, { h: alpa, k: 'alpa', w: 10 }, { h: jenis === 'murid' ? 'Total S+I+A' : 'Total Tdk Hadir', k: 'totalSIA', w: 13 }, { h: '% Hadir', k: 'persenTxt', w: 9 }];
   return jenis === 'murid'
     ? [{ h: 'Nama Siswa', k: 'nama', w: 30 }, { h: 'NIS', k: 'info', w: 14 }, { h: 'Kelas', k: 'kelas', w: 10 }].concat(angka)
-    : [{ h: 'Nama Guru', k: 'nama', w: 32 }, { h: 'NIP', k: 'info', w: 22 }].concat(angka.slice(0, 5).map(c => c.k === 'alpa' ? { ...c, w: 21 } : c));
+    : [{ h: 'Nama Guru', k: 'nama', w: 32 }, { h: 'NIP', k: 'info', w: 22 }].concat([{h:'Hari Wajib',k:'hariWajib',w:10}],angka.slice(0,5).map(c=>c.k==='alpa'?{...c,w:21}:c),[{h:'% Hadir',k:'persenTxt',w:9}]);
 }
 const LAP_KOLOM_TEKS = ['nama', 'info', 'kelas', 'persenTxt'];
 function lapJudul(d) {
@@ -3419,7 +3464,8 @@ function lapDaftarKelasData() {
 function lapHitungRingkas(rekap, hariEfektif) {
   const s = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, alpa: 0, jumlahOrang: rekap.length, hariEfektif: hariEfektif };
   rekap.forEach(r => { s.hadir += r.hadir; s.terlambat += r.terlambat; s.sakit += r.sakit; s.izin += r.izin; s.alpa += r.alpa; });
-  s.persenHadir = (rekap.length && hariEfektif) ? Math.min(100, Math.round((s.hadir + s.terlambat) / (rekap.length * hariEfektif) * 100)) : 0;
+  s.hariWajib=rekap.reduce((n,r)=>n+(r.hariWajib===undefined?hariEfektif:Number(r.hariWajib)||0),0);
+  s.persenHadir=s.hariWajib?Math.min(100,Math.round((s.hadir+s.terlambat)/s.hariWajib*100)):0;
   return s;
 }
 /** Rekap per kelas: jumlah siswa, Hadir, Terlambat, Sakit, Izin, Alpa, % hadir. */
@@ -3463,14 +3509,15 @@ function lapBarisTotal(kolR, rekap, hariEfektif) {
     if (i === 0) return 'JUMLAH';
     if (['hadir', 'terlambat', 'sakit', 'izin', 'alpa'].indexOf(c.k) !== -1) return s[c.k];
     if (c.k === 'totalSIA') return s.sakit + s.izin + s.alpa;
-    if (c.k === 'persenTxt') return hariEfektif ? s.persenHadir + '%' : '-';
+    if(c.k==='hariWajib')return s.hariWajib;
+    if (c.k === 'persenTxt') return s.hariWajib ? s.persenHadir + '%' : '-';
     return '';
   });
 }
 function lapCell(r, k) { return r[k] === undefined || r[k] === null ? '' : String(r[k]); }
 function lapRingkasTeks(d, s) {
   const m = d.meta;
-  if (m.jenis === 'guru') return `Hadir: ${s.hadir}   Terlambat: ${s.terlambat}   Sakit: ${s.sakit}   Izin: ${s.izin}   Tanpa Keterangan: ${s.alpa}`;
+  if (m.jenis === 'guru') return `Hadir: ${s.hadir}   Terlambat: ${s.terlambat}   Sakit: ${s.sakit}   Izin: ${s.izin}   Tanpa Keterangan: ${s.alpa}   |   ${s.hariWajib} hari-orang wajib · ${s.hariWajib?s.persenHadir+'%':'-'} hadir`;
   return `Hadir: ${s.hadir}   Terlambat: ${s.terlambat}   Sakit: ${s.sakit}   Izin: ${s.izin}   ${lapAlpaLabel(m.jenis)}: ${s.alpa}   |   ${s.jumlahOrang} ${m.jenis === 'murid' ? 'siswa' : 'guru'} · ${s.hariEfektif} hari efektif · kehadiran ${s.persenHadir}%`;
 }
 
@@ -3577,9 +3624,11 @@ function drawLaporan() {
           <span class="chip-status chip-sakit"><span class="dot-lead"></span>Sakit ${s.sakit}</span>
           <span class="chip-status chip-izin"><span class="dot-lead"></span>Izin ${s.izin}</span>
           <span class="chip-status chip-alpa"><span class="dot-lead"></span>Tanpa Keterangan ${s.alpa}</span>
+          <span class="chip-status chip-netral">${s.hariWajib?s.persenHadir+'% hadir':'Tidak ada hari wajib'}</span>
         </div>
       </div>
       <h6 class="mb-2">Rekap Kehadiran Per Guru <span class="text-muted small">(${rekap.length} guru)</span></h6>
+      <p class="small text-muted mb-2">Persentase dihitung dari hari wajib masing-masing guru. Presensi di luar hari wajib tetap ada di detail, tetapi tidak dihitung dalam rekap.</p>
       ${filter ? `<div class="text-muted small mb-2">${esc(lapFilterGuruTeks(filter))} · total dihitung dari guru yang ditampilkan.</div>` : ''}
       <div class="table-wrap"><table class="data-table" style="min-width:720px">
         <thead><tr><th>No</th>${kolR.map(c => `<th class="${['nama','info'].includes(c.k) ? '' : 'text-center'}">${esc(c.h)}</th>`).join('')}</tr></thead>
@@ -3676,10 +3725,11 @@ async function unduhLaporanPdf() {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(lapJudul(d), W / 2, 28, { align: 'center' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
   doc.text('Periode: ' + m.label + ' | ' + ringkas.hariEfektif + ' hari efektif', W / 2, 33, { align: 'center' });
-  doc.text(lapRingkasTeks(d, ringkas), W / 2, 38, { align: 'center' });
+  const ringkasLines=doc.splitTextToSize(lapRingkasTeks(d,ringkas),W-28);
+  doc.text(ringkasLines,W/2,38,{align:'center'});
 
   const warna = { Hadir: [4, 120, 87], Terlambat: [180, 83, 9], Sakit: [29, 78, 216], Izin: [67, 56, 202], Alpa: [185, 28, 28], 'Tanpa Keterangan': [185, 28, 28] };
-  let y = 43;
+  let y = 43+Math.max(0,ringkasLines.length-1)*5;
   if (filter) {
     doc.text(lapFilterGuruTeks(filter), 14, y);
     y += 5;

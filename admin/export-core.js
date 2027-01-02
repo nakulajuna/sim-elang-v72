@@ -85,7 +85,12 @@
   add('xl/workbook.xml',xmlHeader+'<workbook xmlns="'+xmlns+'" xmlns:r="'+rel+'"><sheets>'+names.map((n,i)=>'<sheet name="'+xml(n)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>');
   add('xl/_rels/workbook.xml.rels',xmlHeader+'<Relationships xmlns="'+pkg+'">'+names.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(names.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>');
   add('xl/styles.xml',xmlHeader+'<styleSheet xmlns="'+xmlns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF23456A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
-  names.forEach((n,i)=>add('xl/worksheets/sheet'+(i+1)+'.xml',sheetParts(n==='InfoEkspor'?{columns:['Keterangan','Nilai'],rows:infoRows}:bundle.sheets[n])));
+  names.forEach((n,i)=>{
+    let sh=n==='InfoEkspor'?{columns:['Keterangan','Nilai'],rows:infoRows}:bundle.sheets[n];
+    // V5.8.3.2 cannot interpret effective-dated work schedules. Keep its exact legacy schema.
+    if(legacy&&n==='Guru'){const ix=sh.columns.indexOf('hari_kerja_riwayat');if(ix!==-1)sh={columns:sh.columns.filter((_,j)=>j!==ix),rows:sh.rows.map(r=>r.filter((_,j)=>j!==ix))};}
+    add('xl/worksheets/sheet'+(i+1)+'.xml',sheetParts(sh));
+  });
   return zipStore(files);
  }
  return {collect,workbook,sha,legacyOK,validateLegacy,LEGACY,caps};
