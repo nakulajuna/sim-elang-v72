@@ -11,7 +11,7 @@
    const a=get(i,0),b=get(i,1);if(!a?.v&&!b?.v&&!a?.f&&!b?.f)continue;
    if(a?.f||b?.f||typeof a?.v!=="string"||typeof b?.v!=="string"||b?.t!=="s")throw Error("Baris "+(i+1)+": jenis dan username wajib teks, bukan angka/formula.");
    const kind=a.v.trim(),username=b.v.trim();
-   if(!["Guru","Murid"].includes(kind)||!/^\d{1,30}$/.test(username))throw Error("Baris "+(i+1)+": jenis atau NIS/NIP tidak valid.");
+   if(!["Guru","Murid","Tendik"].includes(kind)||!/^\d{1,30}$/.test(username))throw Error("Baris "+(i+1)+": jenis atau NIS/NIP tidak valid.");
    if(seen.has(username))throw Error("Username ganda pada baris "+(i+1)+".");
    seen.add(username);result.push({kind,username});
   }
@@ -55,7 +55,7 @@ function openImportUsersV724(){
  Import724.seq++;Import724.handle=AppState.token;Import724.rows=[];Import724.credentials=[];Import724.busy=false;Import724.stop=false;
  document.body.insertAdjacentHTML("beforeend",`<div id="importUsersModalV724" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered"><div class="modal-content">
  <div class="modal-header"><h5 class="modal-title"><i class="bi bi-file-earmark-arrow-up"></i> Impor pengguna Excel</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
- <div class="modal-body"><p class="small text-muted">Username sama persis dengan NIP guru atau NIS siswa di master. Akun yang sudah ada dilewati. Password acak unik dibuat oleh server, wajib diganti saat login pertama. Akun lokal tidak menerima email reset. Impor membuat akun sungguhan di proyek ini; Mode Uji Coba tidak menghapus akun. Gunakan akun fiktif di staging.</p>
+ <div class="modal-body"><p class="small text-muted">Username sama persis dengan NIP guru, NIS siswa, atau NIP/nomor induk Tendik di master. Akun yang sudah ada dilewati. Password acak unik dibuat oleh server, wajib diganti saat login pertama. Akun lokal tidak menerima email reset. Impor membuat akun sungguhan di proyek ini; Mode Uji Coba tidak menghapus akun. Gunakan akun fiktif di staging.</p>
  <button id="importTemplate724" class="btn btn-ghost btn-sm" onclick="downloadTemplate724()"><i class="bi bi-download"></i> Unduh template dari master</button>
  <label for="importFile724" class="form-label d-block mt-3">Unggah Excel (.xlsx, maksimal 1.500 baris / 2 MB)</label><input id="importFile724" type="file" accept=".xlsx" class="form-control" onchange="readImport724(this)">
  <p id="importCount724" class="small mt-3"></p><div class="table-wrap"><table class="data-table"><thead><tr><th>Jenis</th><th>Username</th><th>Nama master</th><th>Status</th></tr></thead><tbody id="importTable724"></tbody></table></div>
@@ -70,7 +70,7 @@ function openImportUsersV724(){
 }
 async function downloadTemplate724(){
  const seq=Import724.seq;if(!await excelReady()||!importAlive724(seq))return;
- const rows=[["jenis","username","nama (informasi)"],...UserState.guru.filter(r=>/^\d{1,30}$/.test(String(r.NIP||""))).map(r=>["Guru",String(r.NIP),r.nama]),...UserState.murid.filter(r=>/^\d{1,30}$/.test(String(r.NIS||""))).map(r=>["Murid",String(r.NIS),r.nama])];
+ const rows=[["jenis","username","nama (informasi)"],...UserState.guru.filter(r=>/^\d{1,30}$/.test(String(r.NIP||""))).map(r=>["Guru",String(r.NIP),r.nama]),...(UserState.tendik||[]).filter(r=>r.status_aktif==="Aktif"&&/^\d{1,30}$/.test(String(r.NIP||""))).map(r=>["Tendik",String(r.NIP),r.nama]),...UserState.murid.filter(r=>/^\d{1,30}$/.test(String(r.NIS||""))).map(r=>["Murid",String(r.NIS),r.nama])];
  const wb=SimguruImportV724.exportSheet(XLSX,rows,"Akun");XLSX.writeFile(wb,"Template_Impor_Pengguna.xlsx");
 }
 async function readImport724(input){

@@ -1,4 +1,4 @@
-/* V7.2.3: approved logical columns, not Auth credentials. */
+/* V7.2.6: approved logical columns, not Auth credentials. */
 const EXPORT_SCHEMA_V723=Object.freeze({
   "Guru": [
     "id_guru",
@@ -253,5 +253,44 @@ const EXPORT_SCHEMA_V723=Object.freeze({
     "student_key",
     "pel",
     "pres"
+  ],
+  "Tendik": [
+    "id_guru",
+    "NIP",
+    "nama",
+    "jenis_kelamin",
+    "jabatan",
+    "no_hp",
+    "email",
+    "status_kepegawaian",
+    "id_foto_drive",
+    "status_aktif"
+  ],
+  "AbsensiTendik": [
+    "id",
+    "id_guru",
+    "nama_guru",
+    "tanggal",
+    "jam_masuk",
+    "jam_pulang",
+    "foto_masuk_id",
+    "foto_pulang_id",
+    "lat_masuk",
+    "lng_masuk",
+    "jarak_meter",
+    "status",
+    "keterangan",
+    "lampiran_id",
+    "lat_pulang",
+    "lng_pulang"
+  ],
+  "JurnalTendik": [
+    "id",
+    "tanggal",
+    "id_guru",
+    "nama_guru",
+    "kegiatan",
+    "hasil",
+    "catatan"
   ]
 });

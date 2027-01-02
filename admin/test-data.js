@@ -1,6 +1,6 @@
 /* V7.2.2. All write access is rechecked inside restricted database RPCs. */
 'use strict';
-const testKindsV722={absensi_guru:"Absensi guru",absensi_siswa:"Absensi siswa",piket_siswa:"Piket siswa (zonasi / kelas)",jurnal:"Jurnal pembelajaran",pelanggaran:"Pelanggaran manual",prestasi:"Prestasi",supervisi:"Supervisi"};
+const testKindsV722={absensi_tendik:"Absensi Tendik",jurnal_tendik:"Jurnal kegiatan Tendik",absensi_guru:"Absensi guru",absensi_siswa:"Absensi siswa",piket_siswa:"Piket siswa (zonasi / kelas)",jurnal:"Jurnal pembelajaran",pelanggaran:"Pelanggaran manual",prestasi:"Prestasi",supervisi:"Supervisi"};
 const testLabelsV722={...testKindsV722,pelanggaran_otomatis:"Pelanggaran otomatis terkait"};
 let testStatusV722=null,testPreviewV722=null,testSeqV722=0,testPendingV722=false;
 function testNoticeV722(t,error=false){const el=$("test-message");el.textContent=t||"";el.hidden=!t;el.classList.toggle("error",error);}

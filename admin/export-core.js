@@ -9,7 +9,7 @@
  function validCount(n){return Number.isSafeInteger(n)&&n>=0;}
  function legacyOK(m,sheets){return m?.legacy_eligible===true&&m.scope_year===null&&LEGACY.every(s=>sheets.includes(s));}
  function validateLegacy(sheets){
-  const keys={Guru:'id_guru',Murid:'id_murid',Kelas:'id_kelas',Mapel:'id_mapel',Jadwal:'id_jadwal',JadwalPiket:'id_piket',JenisPelanggaran:'id_jenis',JenisPrestasi:'id_jenis',IndikatorSupervisi:'kode',TahunAjaran:'id_ta',Pengaturan:'kunci'};
+  const keys={Tendik:"id_guru",Guru:'id_guru',Murid:'id_murid',Kelas:'id_kelas',Mapel:'id_mapel',Jadwal:'id_jadwal',JadwalPiket:'id_piket',JenisPelanggaran:'id_jenis',JenisPrestasi:'id_jenis',IndikatorSupervisi:'kode',TahunAjaran:'id_ta',Pengaturan:'kunci'};
   for(const name of LEGACY){const s=sheets[name];if(!s)throw Error('Sheet '+name+' tidak lengkap.');const ix=s.columns.indexOf(keys[name]||'id'), seen=new Set();
    for(const row of s.rows){const id=String(row[ix]||'').trim();if(ix<0||!id||seen.has(id))throw Error('ID kosong/ganda pada '+name+'. Periksa data sebelum ekspor pemulihan.');seen.add(id);}
   }

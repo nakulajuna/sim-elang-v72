@@ -297,3 +297,7 @@
   .glassy-dashboard .dash-hero-buttons { display:none !important; }
   .glassy-dashboard .dash-rank-panel { break-inside:avoid; }
 }
+
+/* V7.2.6: adapt to 4–5 cards without narrowing text. */
+@media (min-width:1200px){.glassy-dashboard .dash-kpi-grid{grid-template-columns:repeat(auto-fit,minmax(215px,1fr));}}
+.glassy-dashboard .dash-kpi-tendik{--kpi-accent:#6454c4;}

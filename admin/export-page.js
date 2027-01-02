@@ -13,7 +13,7 @@ function exportControlsV723(){
  $('export-refresh').disabled=$('export-year').disabled=$('export-all').disabled=exportBusyV723;
  for(const i of $('export-kinds').querySelectorAll('input'))i.disabled=exportBusyV723;
  $('export-cancel').disabled=!exportBusyV723;
- put('export-legacy-note',m?.legacy_eligible?'Ekspor V5.8.3.2 menggunakan seluruh sheet operasional, tanpa Pengguna, log atau metadata internal. Tidak memakai pilihan modul. Riwayat hari kerja individual tidak didukung V5.8.3.2; simpan juga JSON lengkap sebelum pemulihan.':'Ekspor pemulihan dikunci bila periode sebagian, ada arsip reset, saldo carry, atau data uji.');
+ put('export-legacy-note',m?.legacy_eligible?'Ekspor V5.8.3.2 menggunakan seluruh sheet operasional, tanpa Pengguna, log atau metadata internal. Tidak memakai pilihan modul. Riwayat hari kerja individual tidak didukung V5.8.3.2; simpan juga JSON lengkap sebelum pemulihan.':'Ekspor V5.8.3.2 tidak mendukung data Tendik; ekspor pemulihan juga dikunci bila periode sebagian, ada arsip reset, saldo carry, atau data uji.');
 }
 function clearExportV723(){exportSequenceV723++;exportCanceledV723=true;exportManifestV723=null;exportBusyV723=false;exportNoticeV723('');$('export-counts').replaceChildren();$('export-progress').hidden=true;put('export-state','Belum diperiksa');put('export-warning','Muat pratinjau ulang setelah masuk.');exportControlsV723();}
 async function loadExportV723(){

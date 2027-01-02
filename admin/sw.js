@@ -1,16 +1,16 @@
-/* V7.2.5.1: cache only exact public assets. Never cache pages, config, API or session data. */
+/* V7.2.6: cache only exact public assets. Never cache pages, config, API or session data. */
 'use strict';
 const scope = new URL(self.registration.scope);
 const CACHE_PREFIX = 'simguru-v71-admin-' + encodeURIComponent(scope.href) + '-';
-const CACHE = CACHE_PREFIX + '8';
+const CACHE = CACHE_PREFIX + '10';
 const absolute = path => new URL(path, scope).href;
 const staticURLs = new Set([
   'style.css?v=7.2.4',
-  'app.js?v=7.2.5.1',
-  'test-data.js?v=7.2.4',
-  'export-schema.js?v=7.2.5.1',
-  'export-core.js?v=7.2.5.1',
-  'export-page.js?v=7.2.5.1',
+  'app.js?v=7.2.6-merge.1',
+  'test-data.js?v=7.2.6-merge.1',
+  'export-schema.js?v=7.2.6-merge.1',
+  'export-core.js?v=7.2.6-merge.1',
+  'export-page.js?v=7.2.6-merge.1',
   '../js/session.js?v=7.2.1',
   'manifest.webmanifest',
   'icons/icon-192.png',

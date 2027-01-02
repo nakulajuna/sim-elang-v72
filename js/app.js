@@ -20,6 +20,10 @@ const AppState = {
 };
 
 const MENU_DEFS = {
+  dataTendik: {label:'Data Tendik',icon:'bi-person-badge',section:'Data Master'},
+  absensiTendik: {label:'Absensi Tendik (GPS)',icon:'bi-camera-fill',section:'Tendik'},
+  jurnalTendik: {label:'Jurnal Kegiatan Tendik',icon:'bi-journal-text',section:'Tendik'},
+  laporanTendik: {label:'Laporan Kehadiran Tendik',icon:'bi-file-earmark-bar-graph',section:'Tendik'},
   dashboard:      { label: 'Dashboard Analitik', icon: 'bi-speedometer2', section: 'Utama' },
   dataGuru:       { label: 'Data Guru', icon: 'bi-person-badge', section: 'Data Master' },
   dataMurid:      { label: 'Data Murid', icon: 'bi-people', section: 'Data Master' },
@@ -49,7 +53,7 @@ const MENU_DEFS = {
   exportDbV723:   { label: 'Ekspor Database', icon: 'bi-download', section: 'Administrasi' },
   profil:         { label: 'Profil Saya', icon: 'bi-person-circle', section: 'Akun' }
 };
-const BOTTOM_NAV_PRIORITY = ['dashboard', 'berandaMurid', 'absensiGuru', 'jurnal', 'absenSiswa', 'scanGerbang', 'pelanggaran', 'laporan', 'jadwal', 'profil'];
+const BOTTOM_NAV_PRIORITY = ['dashboard', 'berandaMurid','absensiTendik','jurnalTendik','laporanTendik', 'absensiGuru', 'jurnal', 'absenSiswa', 'scanGerbang', 'pelanggaran', 'laporan', 'jadwal', 'profil'];
 const SERVER_TIMEOUT_MS = 20000;
 
 // ============================================================
@@ -146,7 +150,7 @@ async function reauthV721(e){
    if(d.token)void revokeV721(d.token);
    message.textContent='Akun atau peran berbeda. Keluar terlebih dahulu; formulir lama tidak dapat dipindahkan ke akun lain.';return;
   }
-  mainAuthV721.replace(d,old.subject);setProfileV721(d);
+  mainAuthV721.replace(d,old.subject);menuSyncEpoch726++;setProfileV721(d);renderNavigation();reconcileTendikMenu726();
   if(d.wajibGantiPassword){document.getElementById('reauthDialogV721').close();showApp();return;}
   document.getElementById('reauthPasswordV721').value='';document.getElementById('reauthDialogV721').close();
   showToast('Sesi dipulihkan','Lanjutkan formulir, lalu tekan Simpan kembali jika sebelumnya gagal.','success');
@@ -322,7 +326,7 @@ function handleLogout(){
  document.getElementById('reauthPasswordV721').value='';
  document.querySelectorAll('.modal.show').forEach(m=>{try{bootstrap.Modal.getInstance(m)?.hide();}catch{}});
  const container=document.getElementById('app-container');if(container)container.replaceChildren();
- UserState.guru=[];UserState.murid=[];UserState.edit=null;CrudCache['Pengguna']=[];
+ UserState.guru=[];UserState.murid=[];UserState.tendik=[];TendikView726.data=null;UserState.edit=null;CrudCache['Pengguna']=[];
  Sync721.cancel=true;Sync721.sequence++;Sync721.busy=false;Sync721.rows=[];Sync721.mapping=[];Sync721.selected.clear();document.getElementById('syncModalV721')?.remove();document.querySelectorAll('.modal-backdrop').forEach(el=>el.remove());document.body.classList.remove('modal-open');document.body.style.removeProperty('overflow');document.body.style.removeProperty('padding-right');
  renderLogoutReset();
  if(old?.access_token)void revokeV721(old.access_token);
@@ -373,6 +377,7 @@ function sesuaikanMenuV54(menu, peran) {
 // Segarkan menu dari server tanpa menambah permintaan saat membuka Dashboard.
 function perbaruiMenuV56(menu) {
   if(!Array.isArray(menu)||!AppState.token)return;
+  menuSyncEpoch726++;
   const next=sesuaikanMenuV54(menu,AppState.peran);
   if(JSON.stringify(next)===JSON.stringify(AppState.menu))return;
   AppState.menu=next;
@@ -381,6 +386,7 @@ function perbaruiMenuV56(menu) {
     labelPeran:AppState.labelPeran, menu:next
   }));
   renderNavigation();
+  reconcileTendikMenu726();
 }
 function renderNavigation() {
   AppState.menu = sesuaikanMenuV54(AppState.menu, AppState.peran);
@@ -514,6 +520,7 @@ function pageValueV5831(id) {
 
 function navigateTo(pageKey) {
   if (!MENU_DEFS[pageKey]) return;
+  if(pageKey==='jurnalTendik'&&!AppState.menu.includes('jurnalTendik'))return showToast('Jurnal Tendik','Menu Jurnal Kegiatan Tendik tidak tersedia.','warning');
   if(pageKey==='jurnal'&&!AppState.menu.includes('jurnal'))return showToast('Jurnal','Menu Jurnal Pembelajaran tidak tersedia.','warning');
   if (MENU_DEFS[pageKey].section === 'Administrasi' && punyaPeran(['KS']) && !punyaPeran(['ADM'])) return;
   navToken++;
@@ -537,6 +544,7 @@ function navigateTo(pageKey) {
 
   const renderers = {
     dashboard: renderDashboard, berandaMurid: renderDashboardMurid,
+    dataTendik: ()=>renderGenericCrud('Tendik'), absensiTendik:renderAbsensiGuru, jurnalTendik:renderJurnalTendik, laporanTendik:renderLaporanTendik,
     dataGuru: renderCrudGuru, dataMurid: renderCrudMurid, dataMuridKelas: renderCrudMurid,
     kelasMapel: renderKelasMapel, jadwal: renderJadwal, laporan: renderLaporan,
     pelanggaran: renderPelanggaran, prestasi: renderPrestasi, laporanPelanggaran: renderLaporanPelanggaran,
@@ -695,11 +703,11 @@ function dashHeaderV51(title, subtitle, page, actions = '') {
   </section>`;
 }
 function dashAttendanceCardV51(label, icon, data, kind) {
-  const d = data || {}, isGuru = kind === 'guru';
+  const d = data || {}, isGuru = kind !== 'murid';
   return `<article class="kpi-card dash-kpi dash-kpi-${kind}">
     ${dashKpiHeaderV51(icon,label)}
     <div class="kpi-value">${dashPercentV51(d.persen)}</div>
-    <div class="dash-kpi-context">${isGuru&&d.wajib!==undefined?dashNumberV51(d.wajib)+' dari '+dashNumberV51(d.total)+' guru wajib hadir':dashNumberV51(d.total)+' '+(isGuru?'guru &amp; staf':'siswa')}</div>
+    <div class="dash-kpi-context">${isGuru&&d.wajib!==undefined?dashNumberV51(d.wajib)+' dari '+dashNumberV51(d.total)+(kind==='tendik'?' Tendik wajib hadir':' guru wajib hadir'):dashNumberV51(d.total)+' '+(kind==='tendik'?'Tendik':isGuru?'guru':'siswa')}</div>
     ${dashMeterV51(d.persen,label)}
     <div class="dash-stat-grid">
       ${dashStatV51('Hadir',d.hadir,'#10b981')}
@@ -787,14 +795,15 @@ async function renderDashboard() {
     const aksi = AppState.menu.includes('laporan') ? `<button class="btn dash-primary-action" onclick="navigateTo('laporan')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan kehadiran</button>` : '';
     container.innerHTML = `
       ${dashHeaderV51('Ringkasan sekolah hari ini',jurnalAktif?'Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.':'Kehadiran dan aktivitas sekolah.', 'dashboard',aksi)}
-      <section class="dash-kpi-grid${jurnalAktif ? '' : ' dash-kpi-grid--three'}" aria-label="Statistik sekolah hari ini">
+      <section class="dash-kpi-grid" aria-label="Statistik sekolah hari ini">
         ${dashAttendanceCardV51('Kehadiran guru','bi-person-video3',d.guru,'guru')}
+        ${d.tendik?dashAttendanceCardV51('Kehadiran Tendik','bi-person-badge',d.tendik,'tendik'):''}
         ${dashAttendanceCardV51('Kehadiran siswa','bi-people',d.murid,'murid')}
         ${jurnalAktif ? dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen}) : ''}
         <article class="kpi-card dash-kpi dash-kpi-total">
           ${dashKpiHeaderV51('bi-buildings','Warga sekolah')}
-          <div class="kpi-value">${dashNumberV51(Number(d.guru.total)+Number(d.murid.total))}</div>
-          <dl class="dash-population"><div><dt>Guru &amp; staf</dt><dd>${dashNumberV51(d.guru.total)}</dd></div><div><dt>Siswa</dt><dd>${dashNumberV51(d.murid.total)}</dd></div></dl>
+          <div class="kpi-value">${dashNumberV51(Number(d.guru.total)+Number(d.murid.total)+Number(d.tendik?.total||0))}</div>
+          <dl class="dash-population"><div><dt>Guru</dt><dd>${dashNumberV51(d.guru.total)}</dd></div><div><dt>Tendik</dt><dd>${dashNumberV51(d.tendik?.total||0)}</dd></div><div><dt>Siswa</dt><dd>${dashNumberV51(d.murid.total)}</dd></div></dl>
         </article>
       </section>
       <section class="dash-charts-grid" aria-label="Grafik kehadiran">
@@ -1092,6 +1101,7 @@ function drawJadwalGrid() {
 // ABSENSI GURU — SELFIE + GPS (+ lapor Sakit/Izin dengan lampiran)
 // ============================================================
 function renderAbsensiGuru() {
+  const tendik=AppState.peran.includes('TDK');
   const container = document.getElementById('app-container');
   container.innerHTML = `
     <div class="row g-3">
@@ -1114,14 +1124,14 @@ function renderAbsensiGuru() {
       </div>
       <div class="col-lg-6">
         <div class="card-panel">
-          <div class="panel-header"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Jadwal Mengajar Hari Ini</h6></div>
-          <div id="jadwalHariIniBox"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></div>
+          <div class="panel-header"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> ${tendik?'Kegiatan Tendik':'Jadwal Mengajar Hari Ini'}</h6></div>
+          <div id="jadwalHariIniBox">${tendik?tendikQuickActions726():'<div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div>'}</div>
         </div>
       </div>
     </div>
   `;
   loadStatusAbsenGuru();
-  loadJadwalHariIni();
+  if(!tendik)loadJadwalHariIni();
   startCamera();
   getGeo(true);
 }
@@ -1632,7 +1642,7 @@ const CrudCache = {};
 function defineCrud(sheetName, cfg) { CrudRegistry[sheetName] = Object.assign({ sheetName }, cfg); }
 
 defineCrud('Guru', {
-  title: 'Data Guru & Staf', icon: 'bi-person-badge',
+  title: 'Data Guru', icon: 'bi-person-badge',
   columns: [
     { key: 'NIP', label: 'NIP' }, { key: 'nama', label: 'Nama' }, { key: 'mapel_utama', label: 'Mapel' },
     { key: 'no_hp', label: 'No. HP' }, { key: 'status_aktif', label: 'Status' },
@@ -1646,6 +1656,11 @@ defineCrud('Guru', {
     { key: 'status_kepegawaian', label: 'Status Kepegawaian', type: 'select', options: ['PNS', 'PPPK', 'Honorer'] },
     { key: 'status_aktif', label: 'Status', type: 'select', options: ['Aktif', 'Nonaktif'] }
   ]
+});
+defineCrud('Tendik',{
+ title:'Data Tendik',icon:'bi-person-badge',
+ columns:[{key:'NIP',label:'NIP / Nomor Induk'},{key:'nama',label:'Nama'},{key:'jabatan',label:'Jabatan'},{key:'no_hp',label:'No. HP'},{key:'status_aktif',label:'Status'}],
+ formFields:[{key:'NIP',label:'NIP / Nomor Induk',required:true},{key:'nama',label:'Nama Lengkap',required:true},{key:'jabatan',label:'Jabatan',required:true},{key:'jenis_kelamin',label:'Jenis Kelamin',type:'select',options:['L','P']},{key:'no_hp',label:'No. HP'},{key:'email',label:'Email'},{key:'status_kepegawaian',label:'Kepegawaian',type:'select',options:['PNS','PPPK','Honorer','Lainnya']},{key:'status_aktif',label:'Status',type:'select',options:['Aktif','Nonaktif']}]
 });
 defineCrud('Murid', {
   title: 'Data Murid', icon: 'bi-people',
@@ -1804,7 +1819,7 @@ function renderGenericCrud(sheetName, targetId, rows) {
   `;
   if(Array.isArray(rows)){CrudCache[sheetName]=rows;drawCrudRows(sheetName);}
   else {
-    if(['Guru','Murid'].includes(sheetName)){
+    if(['Guru','Murid','Tendik'].includes(sheetName)){
       CrudRemoteV5832.set(sheetName,{nav:navToken,token:AppState.token,mode:'remote',q:'',page:1,pages:1,total:0,request:0,timer:null,busy:false,mutating:false});
       CrudCache[sheetName]=[];
     }
@@ -2088,6 +2103,11 @@ async function renderPengaturan() {
               <label class="form-check-label fw-semibold" for="jurnalAktifV56">Aktifkan Jurnal Pembelajaran</label>
             </div>
             <div class="form-text ms-4" id="jurnalAktifBantuV56">Centang untuk menampilkan dan mengizinkan pengisian jurnal pada akun yang berhak. Hilangkan centang untuk menonaktifkan. Data jurnal lama tidak dihapus.</div>
+            <div class="form-check mt-3">
+              <input class="form-check-input" type="checkbox" id="jurnalTendikAktifV726" name="jurnal_tendik_aktif" value="TRUE" ${String(c.jurnal_tendik_aktif??'TRUE').trim().toUpperCase()==='TRUE'?'checked':''} aria-describedby="jurnalTendikBantu726">
+              <label class="form-check-label fw-semibold" for="jurnalTendikAktifV726">Aktifkan Jurnal Kegiatan Tendik</label>
+            </div>
+            <div class="form-text ms-4" id="jurnalTendikBantu726">Independen dari Jurnal Pembelajaran. Jika nonaktif, menu dan riwayat jurnal disembunyikan serta pengisian dihentikan. Absensi dan data lama tetap aman.</div>
           </div>`:''}
           <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Simpan Pengaturan</button>
         </form>
@@ -2134,6 +2154,8 @@ async function handleSimpanPengaturan(event) {
   new FormData(event.target).forEach((v, k) => obj[k] = v);
   const jurnal=event.target.querySelector('#jurnalAktifV56');
   if(jurnal&&punyaPeran(['ADM']))obj.jurnal_pembelajaran_aktif=jurnal.checked?'TRUE':'FALSE';
+  const jurnalTendik=event.target.querySelector('#jurnalTendikAktifV726');
+  if(jurnalTendik&&punyaPeran(['ADM']))obj.jurnal_tendik_aktif=jurnalTendik.checked?'TRUE':'FALSE';
   const btn = event.target.querySelector('[type="submit"]');
   btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Menyimpan...';
   const token=AppState.token;
@@ -2198,8 +2220,8 @@ function hapusLogo() {
 // ============================================================
 // MANAJEMEN PENGGUNA
 // ============================================================
-const USER_PERAN = [['ADM', 'Admin'], ['KS', 'Kepala Sekolah'], ['WKS', 'Wakil Kepala Sekolah'], ['GR', 'Guru'], ['WK', 'Wali Kelas'], ['BK', 'Guru BK'], ['PKT', 'Petugas Piket'], ['MRD', 'Murid']];
-const UserState = { guru: [], murid: [], edit: null };
+const USER_PERAN = [['ADM', 'Admin'], ['KS', 'Kepala Sekolah'], ['WKS', 'Wakil Kepala Sekolah'], ['GR', 'Guru'], ['WK', 'Wali Kelas'], ['BK', 'Guru BK'], ['PKT', 'Petugas Piket'], ['MRD', 'Murid'],['TDK','Tendik']];
+const UserState = { guru: [], murid: [], tendik:[], edit: null };
 function slugUser(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').substring(0, 30) || 'guru'; }
 function userGuruOptions(selectedId, kosongLabel) {
   const pakai = {};
@@ -2238,7 +2260,7 @@ function renderManajemenUser() {
         <div class="mb-2"><label class="form-label">Email akun</label><input class="form-control" id="userUsername"></div>
         <div class="mb-2"><label class="form-label">Nama Lengkap</label><input class="form-control" id="userNama"></div>
         <div class="mb-2"><label class="form-label">Peran</label>
-          <select class="form-control" id="userPeran">${USER_PERAN.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <select class="form-control" id="userPeran">${USER_PERAN.filter(([k])=>k!=='TDK').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
         <div class="mb-2"><label class="form-label">Ketik KIRIM UNDANGAN untuk konfirmasi email resmi</label><input class="form-control" id="userInviteConfirm" autocomplete="off"></div>
       </div>
       <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" id="userInviteBtn" onclick="submitTambahUser()">Kirim undangan</button></div>
@@ -2264,10 +2286,11 @@ function renderManajemenUser() {
 async function loadUserTable() {
   const myToken = navToken;
   const token=AppState.token;
-  let res,g,m;
+  let res,g,m;UserState.tendik=[];
   const bundle=await callServer('getManajemenPenggunaV5832',[token]);
   if(myToken!==navToken||token!==AppState.token)return;
   if(bundle.success&&bundle.data&&Array.isArray(bundle.data.users)&&Array.isArray(bundle.data.guru)&&Array.isArray(bundle.data.murid)){
+    UserState.tendik=(bundle.data.tendik||[]).filter(x=>x.nama&&x.id_guru);
     res={success:true,data:bundle.data.users};g={success:true,data:bundle.data.guru};m={success:true,data:bundle.data.murid};
   }else if(!bundle.success&&/aksi tidak dikenal/i.test(bundle.message||'')){
     [res,g,m]=await Promise.all([callServer('getDaftarPengguna',[token]),callServer('getAllData',[token,'Guru']),callServer('getAllData',[token,'Murid'])]);
@@ -2293,7 +2316,7 @@ function drawUserTable() {
   const list = CrudCache['Pengguna'] || [];
   const namaGuru = {};
   UserState.murid.forEach(x=>{namaGuru[String(x.id_murid)]=x.nama;});
-  UserState.guru.forEach(x => { namaGuru[String(x.id_guru)] = x.nama; });
+  [...UserState.guru,...UserState.tendik].forEach(x => { namaGuru[String(x.id_guru)] = x.nama; });
   const q=pageValueV5831('searchAkunUser');
   const matches=list.map((u,i)=>({u,i})).filter(({u})=>!q||[u.login_username,u.username,u.nama,u.peran,u.status_aktif,namaGuru[String(u.id_referensi)]].join(' ').toLowerCase().includes(q));
   const page=pageSliceV5831('user',matches,q,drawUserTable);
@@ -2479,9 +2502,9 @@ function openEditUser(u) {
   document.getElementById('euUsername').value = u.username || ''; document.getElementById('euUsername').readOnly=u.managed_local==='TRUE';
   document.getElementById('euNama').value = u.nama || '';
   document.getElementById('euPeran').innerHTML = USER_PERAN.map(([k, l]) =>
-    `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="euP_${k}" ${peran.indexOf(k) !== -1 ? 'checked' : ''} ${u.managed_local==='TRUE'&&(k==='ADM'||(peran.includes('MRD')?k!=='MRD':k==='MRD'))?'disabled':''}><label class="form-check-label" for="euP_${k}">${esc(l)}</label></div>`).join('');
-  document.getElementById('euGuru').innerHTML = peran.includes('MRD')?'<option value="">— Pilih siswa —</option>'+UserState.murid.map(m=>`<option value="${esc(m.id_murid)}" ${String(m.id_murid)===String(u.id_referensi)?'selected':''}>${esc(m.nama)}</option>`).join(''):userGuruOptions(u.id_referensi || '', '— Tidak ditautkan —');
-  document.getElementById('euGuru').disabled=u.managed_local==='TRUE';
+    `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="euP_${k}" ${peran.indexOf(k) !== -1 ? 'checked' : ''} ${(peran.includes('TDK')?k!=='TDK':k==='TDK'||(u.managed_local==='TRUE'&&(k==='ADM'||(peran.includes('MRD')?k!=='MRD':k==='MRD'))))?'disabled':''}><label class="form-check-label" for="euP_${k}">${esc(l)}</label></div>`).join('');
+  document.getElementById('euGuru').innerHTML = peran.includes('TDK')?UserState.tendik.map(g=>`<option value="${esc(g.id_guru)}" ${String(g.id_guru)===String(u.id_referensi)?'selected':''}>${esc(g.nama)}</option>`).join(''):peran.includes('MRD')?'<option value="">— Pilih siswa —</option>'+UserState.murid.map(m=>`<option value="${esc(m.id_murid)}" ${String(m.id_murid)===String(u.id_referensi)?'selected':''}>${esc(m.nama)}</option>`).join(''):userGuruOptions(u.id_referensi || '', '— Tidak ditautkan —');
+  document.getElementById('euGuru').disabled=u.managed_local==='TRUE'||peran.includes('TDK');
   document.getElementById('euStatus').value = u.status_aktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
   document.getElementById('euPassword').value = '';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('userEditModal')).show();
@@ -3005,7 +3028,8 @@ async function laporTidakHadirSaya() {
 }
 
 // ── Catat guru tidak hadir (Admin / Kepsek / Wakasek / Piket), lampiran opsional ──
-async function openCatatGuruModal() {
+async function openCatatGuruModal(tendik=false) {
+  const token=AppState.token,nav=navToken;
   let modalEl = document.getElementById('catatGuruModal');
   if (!modalEl) {
     document.body.insertAdjacentHTML('beforeend', `
@@ -3024,18 +3048,23 @@ async function openCatatGuruModal() {
       </div></div></div>`);
     modalEl = document.getElementById('catatGuruModal');
   }
+  modalEl.dataset.tendik=tendik?'yes':'no';
+  modalEl.querySelector('.modal-title').textContent=tendik?'Catat Tendik Tidak Hadir':'Catat Guru Tidak Hadir';
+  modalEl.querySelector('.modal-body label').textContent=tendik?'Tendik':'Guru';
   document.getElementById('cgTanggal').value = todayStamp();
   document.getElementById('cgKet').value = '';
   document.getElementById('cgLampiran').value = '';
   const sel = document.getElementById('cgGuru');
   sel.innerHTML = '<option value="">Memuat daftar guru...</option>';
   bootstrap.Modal.getOrCreateInstance(modalEl).show();
-  const res = await callServer('getAllData', [AppState.token, 'Guru']);
+  const res = await callServer('getAllData', [token, tendik?'Tendik':'Guru']);
+  if(nav!==navToken||token!==AppState.token||modalEl.dataset.tendik!==(tendik?'yes':'no'))return;
   const list = (res.success ? res.data : []).filter(g => g.nama && g.status_aktif !== 'Nonaktif')
     .sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
   sel.innerHTML = list.length ? list.map(g => `<option value="${esc(g.id_guru)}">${esc(g.nama)}</option>`).join('') : '<option value="">(Belum ada data guru)</option>';
 }
 async function submitCatatGuru() {
+  const tendik=document.getElementById('catatGuruModal').dataset.tendik==='yes';
   const obj = {
     id_guru: document.getElementById('cgGuru').value, tanggal: document.getElementById('cgTanggal').value,
     status: document.getElementById('cgStatus').value, keterangan: document.getElementById('cgKet').value.trim()
@@ -3047,12 +3076,13 @@ async function submitCatatGuru() {
     const f = document.getElementById('cgLampiran').files[0];
     obj.lampiran = await siapkanLampiran(f);
   } catch (e) { btn.disabled = false; btn.innerHTML = 'Simpan'; return showToast('Lampiran', e.message, 'warning'); }
-  const res = await callServer('simpanKetidakhadiranGuru', [AppState.token, obj], 90000);
+  const res = await callServer(tendik?'simpanKetidakhadiranTendik':'simpanKetidakhadiranGuru', [AppState.token, obj], 90000);
   btn.disabled = false; btn.innerHTML = 'Simpan';
   if (res.success) {
     bootstrap.Modal.getInstance(document.getElementById('catatGuruModal')).hide();
     showToast('Berhasil', res.message, 'success');
-    if (AppState.currentPage === 'laporan' && LapState.data) tampilkanLaporan();
+    if(tendik&&AppState.currentPage==='laporanTendik')loadTendik726('laporanTendik');
+    else if (AppState.currentPage === 'laporan' && LapState.data) tampilkanLaporan();
   } else showToast('Gagal', res.message, 'danger');
 }
 
@@ -5398,7 +5428,7 @@ async function pdfPiketV5(){
   supFooterPdf(doc,m);doc.save(namaFilePiketV5(m,'pdf'));
 }
 
-function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.2.5</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
+function renderV71AdminPortal(){ const container=document.getElementById("app-container"); if(!punyaPeran(["ADM"])){container.textContent="Pengelolaan tahun pelajaran dan arsip hanya oleh Administrator.";return;} container.innerHTML='<div class="card p-4"><h3>Pusat Administrator SIMGURU V7.2.6</h3><p>Kelola kapasitas database, tahun pelajaran, arsip terenkripsi serta reset partisi pada panel khusus. Masuk kembali menggunakan akun administrator.</p><a class="btn btn-primary" href="./admin/" target="_blank" rel="noopener">Buka panel administrator</a></div>'; }
 
 // A banner, not a permission check; authoritative enforcement is the database trigger.
 let modeUjiLoadingV722=false;
@@ -5427,4 +5457,156 @@ function renderDataUjiV722(){
 function renderExportV723(){
  const c=document.getElementById('app-container');if(!punyaPeran(['ADM'])){c.textContent='Hanya administrator.';return;}
  c.innerHTML='<div class="card p-4"><h3>Backup &amp; Ekspor Database</h3><p>Unduh data logis dalam JSON, Excel, atau workbook yang sesuai struktur V5.8.3.2. Verifikasi jumlah data dan kondisi arsip sebelum pemulihan.</p><a class="btn btn-primary align-self-start" href="./admin/#exportdata" target="_blank" rel="noopener">Buka ekspor database</a><small class="text-muted mt-2">Masuk kembali menggunakan akun administrator.</small></div>';
+}
+
+// V7.2.6: Tendik has a separate attendance report and daily activity journal.
+const TendikView726={data:null,request:0,kind:'',period:'',param:''};
+function tendikQuickActions726(){
+  const allowed=AppState.menu.includes('jurnalTendik');
+  return '<p class="text-muted">'+(allowed?'Catat kegiatan harian atau lihat rekap kehadiran pribadi.':'Lihat rekap kehadiran pribadi.')+'</p>'
+    +(allowed?'<button class="btn btn-primary me-2" onclick="navigateTo(\'jurnalTendik\')">Isi jurnal kegiatan</button>':'')
+    +'<button class="btn btn-ghost" onclick="navigateTo(\'laporanTendik\')">Laporan kehadiran</button>';
+}
+function reconcileTendikMenu726(){
+  if(!AppState.menu.includes('jurnalTendik')){
+    if(TendikView726.kind==='jurnalTendik'){TendikView726.request++;TendikView726.data=null;}
+    if(AppState.currentPage==='jurnalTendik'){
+      const target=AppState.menu.includes('absensiTendik')?'absensiTendik':AppState.menu.includes('dashboard')?'dashboard':'laporanTendik';
+      navigateTo(target);
+      showToast('Jurnal Tendik','Jurnal Kegiatan Tendik dinonaktifkan oleh Admin.','warning');
+      return;
+    }
+  }
+  if(AppState.currentPage==='absensiTendik'){
+    const box=document.getElementById('jadwalHariIniBox');
+    if(box)box.innerHTML=tendikQuickActions726();
+  }
+}
+function disabledJurnalTendik726(r){
+  if(r.code!=='JURNAL_TENDIK_NONAKTIF'&&!/Jurnal Kegiatan Tendik sedang dinonaktifkan/i.test(r.message||''))return false;
+  if(AppState.menu.includes('jurnalTendik'))perbaruiMenuV56(AppState.menu.filter(k=>k!=='jurnalTendik'));
+  else reconcileTendikMenu726();
+  return true;
+}
+// Lightweight check only for the roles affected. No polling for 800 student accounts.
+let menuSync726=null,menuSyncLast726=0,menuSyncHandle726=null,menuSyncEpoch726=0;
+async function syncTendikMenu726(force=false){
+  const token=AppState.token;
+  if(!token||AppState.wajibGantiPassword||!punyaPeran(['ADM','KS','WKS','TDK']))return false;
+  if(!force&&document.hidden)return false;
+  if(menuSync726&&menuSyncHandle726===token)return menuSync726;
+  if(!force&&menuSyncHandle726===token&&Date.now()-menuSyncLast726<20000)return false;
+  menuSyncHandle726=token;menuSyncLast726=Date.now();
+  const epoch=menuSyncEpoch726;
+  const task=(async()=>{
+    const r=await callServer('getMenuAktifV56',[token]);
+    if(token!==AppState.token||epoch!==menuSyncEpoch726||!r.success||!Array.isArray(r.data?.menu))return false;
+    perbaruiMenuV56(r.data.menu);
+    return true;
+  })();
+  menuSync726=task;
+  try{return await task;}finally{if(menuSync726===task)menuSync726=null;}
+}
+setInterval(()=>void syncTendikMenu726(),60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncTendikMenu726();});
+window.addEventListener('focus',()=>void syncTendikMenu726());
+window.addEventListener('online',()=>void syncTendikMenu726());
+function renderLaporanTendik(){renderTendik726('laporanTendik');}
+function renderJurnalTendik(){if(!AppState.menu.includes('jurnalTendik'))return reconcileTendikMenu726();renderTendik726('jurnalTendik');}
+function renderTendik726(kind){
+  const journal=kind==='jurnalTendik',own=AppState.peran.includes('TDK'),today=todayStamp();
+  TendikView726.data=null;TendikView726.request++;TendikView726.kind=kind;
+  document.getElementById('app-container').innerHTML=`
+    ${journal&&own?`<div class="card-panel mb-3"><div class="panel-header"><h6><i class="bi bi-journal-plus"></i> Catat kegiatan harian</h6></div>
+      <form id="tendikForm726" onsubmit="saveJurnalTendik726(event)">
+        <div class="row g-3"><div class="col-md-4"><label class="form-label" for="tendikDate726">Tanggal</label><input id="tendikDate726" name="tanggal" type="date" class="form-control" value="${today}" max="${today}" required></div>
+        <div class="col-12"><label class="form-label">Kegiatan</label><textarea name="kegiatan" class="form-control" maxlength="2000" rows="3" required></textarea></div>
+        <div class="col-md-6"><label class="form-label">Hasil pekerjaan</label><textarea name="hasil" class="form-control" maxlength="2000" rows="2"></textarea></div>
+        <div class="col-md-6"><label class="form-label">Catatan / tindak lanjut</label><textarea name="catatan" class="form-control" maxlength="2000" rows="2"></textarea></div></div>
+        <p class="small text-muted mt-2">Satu jurnal per hari. Simpan ulang untuk memperbarui kegiatan tanggal yang sama.</p>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Simpan jurnal</button>
+      </form></div>`:''}
+    <div class="card-panel"><div class="panel-header d-flex justify-content-between align-items-center gap-2 flex-wrap"><h6 class="mb-0"><i class="bi ${journal?'bi-journal-text':'bi-file-earmark-bar-graph'}"></i> ${journal?'Riwayat kegiatan Tendik':'Rekap Kehadiran Tendik'}</h6>
+      ${!journal&&!own?`<button class="btn btn-ghost btn-sm" onclick="openCatatGuruModal(true)">Catat Tendik Tidak Hadir</button>`:''}</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label">Periode</label><select id="tendikPeriode726" class="form-select" onchange="periodTendik726()"><option value="bulanan">Bulanan</option><option value="harian">Harian</option>${journal?'':'<option value="tahunan">Tahunan (kalender)</option><option value="semester">Semester</option>'}</select></div>
+        <div class="col-md-3"><label class="form-label" for="tendikParam726">Tanggal / bulan / tahun</label><input id="tendikParam726" class="form-control" type="month" value="${today.slice(0,7)}" onchange="clearTendik726()"></div>
+        <div class="col-md-2" id="tendikSemesterWrap726" hidden><label class="form-label">Semester</label><select id="tendikSemester726" class="form-select" onchange="clearTendik726()"><option value="1">Ganjil (Jul–Des)</option><option value="2">Genap (Jan–Jun)</option></select></div>
+        <div class="col-md-auto d-flex gap-2"><button id="tendikLoad726" class="btn btn-primary" onclick="loadTendik726('${kind}')">Tampilkan</button><button class="btn btn-ghost" onclick="exportTendik726()"><i class="bi bi-file-earmark-excel"></i> Excel</button></div>
+      </div>
+      ${journal?'':`<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="tendikAuto726" checked onchange="clearTendik726()"><label for="tendikAuto726" class="form-check-label">Hitung tanpa keterangan otomatis pada hari efektif</label></div>`}
+    </div><div class="card-panel mt-3" id="tendikResult726" aria-live="polite"></div>`;
+  loadTendik726(kind);
+}
+function clearTendik726(){
+  TendikView726.request++;TendikView726.data=null;
+  const box=document.getElementById('tendikResult726'),btn=document.getElementById('tendikLoad726');if(btn)btn.disabled=false;
+  if(box)box.innerHTML=emptyState('Klik Tampilkan untuk memuat periode baru.');
+}
+function periodTendik726(){
+  const p=document.getElementById('tendikPeriode726').value,x=document.getElementById('tendikParam726'),today=todayStamp();
+  document.getElementById('tendikSemesterWrap726').hidden=p!=='semester';
+  x.type=p==='harian'?'date':p==='bulanan'?'month':'number';x.min=p==='semester'||p==='tahunan'?'2000':'';x.max=p==='semester'||p==='tahunan'?'2100':'';
+  x.value=p==='harian'?today:p==='bulanan'?today.slice(0,7):today.slice(0,4);clearTendik726();
+}
+function tendikParam726(){
+  const p=document.getElementById('tendikPeriode726').value, v=document.getElementById('tendikParam726').value;
+  return p==='semester'?v+'-'+document.getElementById('tendikSemester726').value:v;
+}
+async function loadTendik726(kind){
+  if(AppState.currentPage!==kind)return;
+  const token=AppState.token,nav=navToken,req=++TendikView726.request,period=document.getElementById('tendikPeriode726').value,param=tendikParam726(),box=document.getElementById('tendikResult726'),btn=document.getElementById('tendikLoad726');
+  if(!param){box.innerHTML=emptyState('Pilih periode yang valid.');return;}
+  TendikView726.data=null;btn.disabled=true;box.innerHTML=spinnerHtml();
+  const journal=kind==='jurnalTendik';
+  const r=await callServer(journal?'getJurnalTendik':'getLaporanKehadiran',journal?[token,period,param]:[token,'tendik',period,param,{otomatis:document.getElementById('tendikAuto726').checked,sertakanHadir:true}],90000);
+  if(nav!==navToken||token!==AppState.token||req!==TendikView726.request)return;
+  btn.disabled=false;
+  if(!r.success){if(journal&&disabledJurnalTendik726(r))return;box.innerHTML=emptyState(r.message);return;}
+  Object.assign(TendikView726,{data:r.data,kind,period,param});drawTendik726();
+}
+function drawTendik726(){
+  const d=TendikView726.data,box=document.getElementById('tendikResult726');if(!d||!box)return;
+  const j=TendikView726.kind==='jurnalTendik',sig=TendikView726.param;
+  const wasOpen=!!box.querySelector('details[open]');
+  const list=j?d.rows:d.rekap,p=pageSliceV5831('tendik726',list||[],sig,drawTendik726);
+  const header=j?['Tanggal','Nama Tendik','Kegiatan','Hasil','Catatan','Aksi']:['Nama Tendik','NIP / Nomor Induk','Hari Wajib','Hadir','Terlambat','Sakit','Izin','Tanpa Keterangan','% Hadir'];
+  const cells=(arr)=>arr.map(x=>'<td>'+esc(x)+'</td>').join('');
+  const summary=j?'':`<div class="d-flex flex-wrap gap-3 my-3">${[['Hadir','hadir'],['Terlambat','terlambat'],['Sakit','sakit'],['Izin','izin'],['Tanpa Keterangan','alpa']].map(([l,k])=>`<div><small class="text-muted">${l}</small><strong class="d-block fs-4">${esc(d.ringkasan[k])}</strong></div>`).join('')}</div>`;
+  const trs=p.rows.map((x,i)=>j?`<tr>${cells([x.tanggal,x.nama_guru,x.kegiatan,x.hasil,x.catatan])}<td>${AppState.peran.includes('TDK')?`<button class="btn btn-ghost btn-sm" onclick="editJurnalTendik726(${p.offset+i})">Ubah</button>`:'—'}</td></tr>`:`<tr>${cells([x.nama,x.info,x.hariWajib,x.hadir,x.terlambat,x.sakit,x.izin,x.alpa,x.persenTxt])}</tr>`).join('');
+  const detail=j?null:pageSliceV5831('tendikDetail726',d.rows||[],sig,drawTendik726);
+  box.innerHTML=`<div class="panel-header"><h6 class="mb-0">${esc(j?d.label:d.meta.label)}</h6></div>${summary}<div class="table-wrap"><table class="data-table"><thead><tr>${header.map(x=>'<th>'+esc(x)+'</th>').join('')}</tr></thead><tbody>${trs||'<tr><td colspan="'+header.length+'" class="text-center">Tidak ada data</td></tr>'}</tbody></table></div><div id="tendikPager726"></div>
+    ${detail?`<details class="mt-3" ${wasOpen?'open':''}><summary class="fw-semibold">Tampilkan detail harian (${detail.total} baris)</summary><div class="table-wrap mt-2"><table class="data-table"><thead><tr><th>Tanggal</th><th>Nama</th><th>Masuk</th><th>Pulang</th><th>Status</th><th>Keterangan</th><th>Lampiran</th></tr></thead><tbody>${detail.rows.map((x,i)=>`<tr>${cells([x.tanggal,x.nama,x.jam,x.pulang,x.status,x.keterangan])}<td>${x.absensiId?`<button class="btn btn-ghost btn-sm" onclick="openLampiranTendik726(${detail.offset+i})">Lihat surat</button>`:'—'}</td></tr>`).join('')}</tbody></table></div><div id="tendikDetailPager726"></div></details>`:''}
+    ${d.terpotong?'<p class="text-warning small mt-2">Detail dibatasi. Pilih periode lebih pendek untuk melihat seluruh catatan.</p>':''}`;
+  pageMountV5831('tendikPager726',p);if(detail)pageMountV5831('tendikDetailPager726',detail);
+}
+function openLampiranTendik726(i){
+ const x=TendikView726.data?.rows?.[i];if(x?.absensiId)return bukaPratinjauServer('getLampiranTendik',x.absensiId,'Lampiran Tendik');
+}
+function editJurnalTendik726(i){
+ const x=TendikView726.data?.rows?.[i],f=document.getElementById('tendikForm726');if(!x||!f)return;
+ for(const k of ['tanggal','kegiatan','hasil','catatan'])f.elements[k].value=x[k]||'';f.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function saveJurnalTendik726(e){
+ e.preventDefault();const f=e.target,btn=f.querySelector('button[type="submit"]'),nav=navToken,token=AppState.token;
+ if(btn.disabled)return;btn.disabled=true;
+ const r=await callServer('simpanJurnalTendik',[token,Object.fromEntries(new FormData(f))]);
+ if(nav!==navToken||token!==AppState.token)return;
+ btn.disabled=false;if(!r.success&&disabledJurnalTendik726(r))return;
+ showToast(r.success?'Berhasil':'Gagal',r.message,r.success?'success':'danger');
+ if(r.success){f.reset();loadTendik726('jurnalTendik');}
+}
+async function exportTendik726(){
+ const d=TendikView726.data,kind=TendikView726.kind,nav=navToken,token=AppState.token;
+ if(!d)return showToast('Laporan','Tampilkan data terlebih dahulu.','warning');
+ if(kind==='jurnalTendik'&&(!await syncTendikMenu726(true)||!AppState.menu.includes('jurnalTendik')))return showToast('Jurnal Tendik','Status jurnal belum terverifikasi atau dinonaktifkan.','warning');
+ if(!await excelReady()||nav!==navToken||token!==AppState.token||d!==TendikView726.data)return;
+ const wb=XLSX.utils.book_new(),j=kind==='jurnalTendik';
+ const add=(name,rows)=>{const ws=XLSX.utils.aoa_to_sheet(rows);XLSX.utils.book_append_sheet(wb,ws,name);};
+ if(j)add('Jurnal Tendik',[['Tanggal','Nama','Kegiatan','Hasil','Catatan'],...d.rows.map(x=>[x.tanggal,x.nama_guru,x.kegiatan,x.hasil,x.catatan].map(v=>String(v??'')))]);
+ else{
+  add('Rekap Tendik',[['Nama','NIP / Nomor Induk','Hari Wajib','Hadir','Terlambat','Sakit','Izin','Tanpa Keterangan','% Hadir'],...d.rekap.map(x=>[String(x.nama),String(x.info),x.hariWajib,x.hadir,x.terlambat,x.sakit,x.izin,x.alpa,x.persenTxt])]);
+  if(document.querySelector('#tendikResult726 details[open]'))add('Detail',[['Tanggal','Nama','Masuk','Pulang','Status','Keterangan'],...d.rows.map(x=>[x.tanggal,x.nama,x.jam,x.pulang,x.status,x.keterangan].map(v=>String(v??'')))]);
+ }
+ XLSX.writeFile(wb,(j?'Jurnal_Tendik_':'Rekap_Tendik_')+TendikView726.param+'.xlsx');
 }

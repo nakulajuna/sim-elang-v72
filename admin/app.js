@@ -35,7 +35,7 @@ function cell(tr,content){const t=node("td");if(content instanceof Node)t.append
 function render(d){
  snapshot=d;put("school",d.school);put("admin-name",d.name);const active=d.years.find(y=>y.state==="active");
  put("current-year", "Kalender "+yearText(d.calendar_year)+" • Semester "+d.semester+(active?.id===d.calendar_year?" • Aktif":" • Periksa aktivasi tahun"));
- for(const k of ["students","teachers","classes","accounts"])put(k,amount(d[k]));
+ for(const k of ["students","teachers","tendik","classes","accounts"])put(k,amount(d[k]));
  put("db-bytes",mb(d.db_bytes));put("db-limit","dari ambang "+mb(d.storage_limit));put("transaction-bytes","Tabel transaksi: "+mb(d.transaction_bytes));const percent=Math.round(100*d.db_bytes/d.storage_limit);
  put("capacity-status",percent+"%");$("capacity-status").className="chip "+(percent>=95?"dangerous":percent>=70?"warn":"good");
  $("meter-fill").style.width=Math.min(100,Math.max(0,percent))+"%";$("meter-fill").className=percent>=95?"full":percent>=70?"warn":"";document.querySelector(".meter").setAttribute("aria-valuenow",String(Math.min(100,Math.max(0,percent))));
